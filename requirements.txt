@@ -1,0 +1,5 @@
+mujoco
+numpy
+opencv-python
+mediapipe
+certifi
