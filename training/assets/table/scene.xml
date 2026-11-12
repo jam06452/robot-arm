@@ -1,0 +1,18 @@
+<mujoco model="pla_table">
+  <compiler angle="radian"/>
+  <option timestep="0.002" integrator="implicitfast"/>
+
+  <asset>
+    <!-- STL bounds are 30 x 24 x 30 source units; source units are millimeters. -->
+    <mesh name="table_mesh" file="Table.stl" scale="0.001 0.001 0.001"/>
+    <material name="pla_material" rgba="0.82 0.84 0.86 1"/>
+  </asset>
+
+  <worldbody>
+    <!-- STL's vertical axis is Y; rotate it to MuJoCo's Z-up convention.
+         The mesh is fixed to the world and its bottom sits at z=0. -->
+    <geom name="table" type="mesh" mesh="table_mesh" quat="0.70710678 0.70710678 0 0"
+          material="pla_material" contype="1" conaffinity="1" condim="4"
+          friction="0.8 0.01 0.001" solref="0.01 1" solimp="0.95 0.99 0.001"/>
+  </worldbody>
+</mujoco>

@@ -1,0 +1,32 @@
+<mujoco model="so101_on_table">
+  <include file="robotstudio_so101/so101.xml"/>
+  <compiler meshdir="robotstudio_so101/assets"/>
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <global azimuth="160" elevation="-20"/>
+  </visual>
+  <asset>
+    <mesh name="table_mesh" file="../../table/Table.stl" scale="0.001 0.001 0.001"/>
+    <texture type="2d" name="groundplane" builtin="checker" mark="edge"
+             rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3" markrgb="0.8 0.8 0.8"
+             width="300" height="300"/>
+    <material name="groundplane" texture="groundplane" texuniform="true"
+              texrepeat="5 5" reflectance="0.2"/>
+    <material name="pla_table" rgba="0.82 0.84 0.86 1"/>
+  </asset>
+  <worldbody>
+    <camera name="overhead" pos="0.22 0 0.65" quat="1 0 0 0" fovy="45"/>
+    <site name="placement_target" type="box" pos="0.22 0.10 0.0002"
+          size="0.04 0.04 0.0002" rgba="0.1 0.8 0.3 1"/>
+    <light pos="0 0 1.5" dir="0 0 -1" directional="true"/>
+    <geom name="floor" type="plane" size="0 0 0.05" material="groundplane"/>
+    <body name="table_object" pos="0.25 0 0.001">
+      <freejoint name="table_free"/>
+      <!-- Approximate PLA density in kg/m^3. -->
+      <geom name="table" type="mesh" mesh="table_mesh" density="1240"
+          quat="0.70710678 0.70710678 0 0" material="pla_table"
+          contype="1" conaffinity="1" condim="4"
+          friction="0.8 0.01 0.001" solref="0.01 1" solimp="0.95 0.99 0.001"/>
+    </body>
+  </worldbody>
+</mujoco>

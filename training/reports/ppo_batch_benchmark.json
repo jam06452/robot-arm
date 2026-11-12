@@ -1,0 +1,39 @@
+{
+  "hardware": "Apple M5, 16 GB, 10 CPU threads",
+  "device": "mps",
+  "epochs": 4,
+  "seed": 42,
+  "method": "Three updates per configuration; means exclude first update. Configurations run sequentially; short noisy throughput comparison, not learning quality.",
+  "results": [
+    {
+      "steps": 256,
+      "batch_size": 64,
+      "mean_seconds": 1.07,
+      "steps_per_second": 239.25233644859813
+    },
+    {
+      "steps": 256,
+      "batch_size": 256,
+      "mean_seconds": 1.0150000000000001,
+      "steps_per_second": 252.21674876847288
+    },
+    {
+      "steps": 1024,
+      "batch_size": 256,
+      "mean_seconds": 4.3,
+      "steps_per_second": 238.13953488372093
+    },
+    {
+      "steps": 1024,
+      "batch_size": 512,
+      "mean_seconds": 4.234999999999999,
+      "steps_per_second": 241.79456906729638
+    },
+    {
+      "steps": 2048,
+      "batch_size": 512,
+      "mean_seconds": 8.46,
+      "steps_per_second": 242.080378250591
+    }
+  ]
+}

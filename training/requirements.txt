@@ -1,0 +1,5 @@
+# Versions used for the recorded simulation and training runs.
+mujoco==4.0.0
+numpy==2.5.1
+scipy==1.18.1
+torch==2.15.0

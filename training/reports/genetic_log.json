@@ -1,0 +1,12 @@
+[
+  {
+    "generation": 10,
+    "training_success": 1.0,
+    "validation_success": 1.0,
+    "validation_fitness": 13.30436230340979,
+    "seconds": 17.20797749999474,
+    "motion_time_scale": 0.2,
+    "completion_seconds": 6.8,
+    "physics_episodes": 2114
+  }
+]

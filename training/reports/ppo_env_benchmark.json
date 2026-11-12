@@ -1,0 +1,30 @@
+{
+  "hardware": "M5 16 GB",
+  "method": "3 updates per configuration; first excluded; 128 steps per env; batch256; epochs4; MPS",
+  "results": [
+    {
+      "envs": 1,
+      "steps_per_env": 128,
+      "mean_seconds": 0.485,
+      "steps_per_second": 263.9175257731959
+    },
+    {
+      "envs": 4,
+      "steps_per_env": 128,
+      "mean_seconds": 1.36,
+      "steps_per_second": 376.4705882352941
+    },
+    {
+      "envs": 6,
+      "steps_per_env": 128,
+      "mean_seconds": 1.89,
+      "steps_per_second": 406.3492063492064
+    },
+    {
+      "envs": 8,
+      "steps_per_env": 128,
+      "mean_seconds": 2.385,
+      "steps_per_second": 429.350104821803
+    }
+  ]
+}
