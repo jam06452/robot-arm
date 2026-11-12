@@ -331,6 +331,11 @@ class NumpyPolicy:
     def __init__(self, layout, size, privileged, seed):
         self.layout, self.privileged = layout, privileged
         self.rng = np.random.default_rng(seed)
+        side = size
+        for kernel in (5, 3, 3):
+            side = (side - kernel) // 2 + 1
+        self.side = side
+        self.flat = np.empty(32 * side * side + PROPRIO, dtype=np.float32)
 
     def load(self, flat):
         """Copy a flat float32 weight vector (named_parameters order) into private arrays."""
@@ -346,7 +351,14 @@ class NumpyPolicy:
             if i == 0:
                 mat = mat * np.float32(1 / 255)  # fold the uint8 -> [0, 1] scaling into the first conv
             self.convs.append((mat, p[f'vision.{i}.bias'], w.shape[2:]))
-        self.trunk = (p['trunk.0.weight'], p['trunk.0.bias'])
+        # Fold CHW -> HWC feature ordering into the weights once per rollout.
+        # This avoids transposing and concatenating activations at every control step.
+        trunk = p['trunk.0.weight']
+        vision = trunk[:, :-PROPRIO].reshape(128, 32, self.side, self.side)
+        weights = np.empty_like(trunk)
+        weights[:, :-PROPRIO] = vision.transpose(0, 2, 3, 1).reshape(128, -1)
+        weights[:, -PROPRIO:] = trunk[:, -PROPRIO:]
+        self.trunk = (weights, p['trunk.0.bias'])
         self.actor = (p['actor.weight'], p['actor.bias'])
         self.std = np.exp(np.clip(p['log_std'], -5, 1)).astype(np.float32)
         if self.privileged:
@@ -359,8 +371,13 @@ class NumpyPolicy:
         for weights, bias, (kh, kw) in self.convs:
             windows = sliding_window_view(x, (kh, kw), axis=(0, 1))[::2, ::2]  # (oh, ow, C, kh, kw)
             oh, ow = windows.shape[:2]
-            x = np.maximum(windows.reshape(oh * ow, -1) @ weights + bias, 0).reshape(oh, ow, -1)
-        flat = np.concatenate([x.transpose(2, 0, 1).reshape(-1), proprio])  # CHW order, like nn.Flatten
+            x = windows.reshape(oh * ow, -1) @ weights
+            x += bias
+            np.maximum(x, 0, out=x)
+            x = x.reshape(oh, ow, -1)
+        flat = self.flat
+        flat[:-PROPRIO] = x.reshape(-1)
+        flat[-PROPRIO:] = proprio
         w, b = self.trunk
         return np.tanh(w @ flat + b)
 

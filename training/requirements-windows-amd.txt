@@ -1,0 +1,4 @@
+# Separate Python 3.10 environment; let torch-directml select its compatible torch.
+torch-directml
+numpy<2
+mujoco>=3.2,<4

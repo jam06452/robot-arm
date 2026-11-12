@@ -1,0 +1,1608 @@
+{
+  "method": "12 updates per trial; exclude first two warm-up updates and final checkpoint/no-wait update. Median of remaining nine. Fresh seed 42 policy, MPS, 64px, four epochs, default physics. Throughput only.",
+  "results": [
+    {
+      "envs": 8,
+      "batch_size": 512,
+      "steps": 256,
+      "overlap": "on",
+      "steps_per_second": 497.9,
+      "learn_seconds": 1.15,
+      "wait_seconds": 2.97,
+      "updates": [
+        {
+          "seconds": 4.18,
+          "learn_seconds": 1.41,
+          "wait_seconds": 2.77,
+          "steps_per_second": 490.1
+        },
+        {
+          "seconds": 4.16,
+          "learn_seconds": 1.14,
+          "wait_seconds": 3.02,
+          "steps_per_second": 492.1
+        },
+        {
+          "seconds": 4.11,
+          "learn_seconds": 1.13,
+          "wait_seconds": 2.98,
+          "steps_per_second": 497.9
+        },
+        {
+          "seconds": 4.11,
+          "learn_seconds": 1.14,
+          "wait_seconds": 2.97,
+          "steps_per_second": 498.7
+        },
+        {
+          "seconds": 4.18,
+          "learn_seconds": 1.13,
+          "wait_seconds": 3.05,
+          "steps_per_second": 490.3
+        },
+        {
+          "seconds": 4.1,
+          "learn_seconds": 1.18,
+          "wait_seconds": 2.93,
+          "steps_per_second": 498.9
+        },
+        {
+          "seconds": 4.11,
+          "learn_seconds": 1.15,
+          "wait_seconds": 2.96,
+          "steps_per_second": 498.8
+        },
+        {
+          "seconds": 4.12,
+          "learn_seconds": 1.14,
+          "wait_seconds": 2.98,
+          "steps_per_second": 497.4
+        },
+        {
+          "seconds": 4.11,
+          "learn_seconds": 1.15,
+          "wait_seconds": 2.97,
+          "steps_per_second": 497.8
+        },
+        {
+          "seconds": 4.11,
+          "learn_seconds": 1.16,
+          "wait_seconds": 2.95,
+          "steps_per_second": 498.3
+        },
+        {
+          "seconds": 4.11,
+          "learn_seconds": 1.21,
+          "wait_seconds": 2.9,
+          "steps_per_second": 497.8
+        },
+        {
+          "seconds": 0.32,
+          "learn_seconds": 0.3,
+          "wait_seconds": 0.0,
+          "steps_per_second": 6473.4
+        }
+      ],
+      "wall_seconds": 51.42618824999954
+    },
+    {
+      "envs": 8,
+      "batch_size": 1024,
+      "steps": 256,
+      "overlap": "on",
+      "steps_per_second": 493.6,
+      "learn_seconds": 1.07,
+      "wait_seconds": 3.08,
+      "updates": [
+        {
+          "seconds": 4.15,
+          "learn_seconds": 1.28,
+          "wait_seconds": 2.86,
+          "steps_per_second": 494.0
+        },
+        {
+          "seconds": 4.14,
+          "learn_seconds": 1.08,
+          "wait_seconds": 3.06,
+          "steps_per_second": 494.5
+        },
+        {
+          "seconds": 4.15,
+          "learn_seconds": 1.07,
+          "wait_seconds": 3.08,
+          "steps_per_second": 494.0
+        },
+        {
+          "seconds": 4.14,
+          "learn_seconds": 1.07,
+          "wait_seconds": 3.08,
+          "steps_per_second": 494.1
+        },
+        {
+          "seconds": 4.15,
+          "learn_seconds": 1.08,
+          "wait_seconds": 3.06,
+          "steps_per_second": 493.8
+        },
+        {
+          "seconds": 4.15,
+          "learn_seconds": 1.07,
+          "wait_seconds": 3.08,
+          "steps_per_second": 493.6
+        },
+        {
+          "seconds": 4.14,
+          "learn_seconds": 1.14,
+          "wait_seconds": 3.0,
+          "steps_per_second": 494.6
+        },
+        {
+          "seconds": 4.34,
+          "learn_seconds": 0.94,
+          "wait_seconds": 3.4,
+          "steps_per_second": 472.0
+        },
+        {
+          "seconds": 4.19,
+          "learn_seconds": 1.11,
+          "wait_seconds": 3.07,
+          "steps_per_second": 489.0
+        },
+        {
+          "seconds": 4.21,
+          "learn_seconds": 1.08,
+          "wait_seconds": 3.12,
+          "steps_per_second": 487.0
+        },
+        {
+          "seconds": 4.2,
+          "learn_seconds": 1.07,
+          "wait_seconds": 3.12,
+          "steps_per_second": 487.8
+        },
+        {
+          "seconds": 0.32,
+          "learn_seconds": 0.3,
+          "wait_seconds": 0.0,
+          "steps_per_second": 6482.4
+        }
+      ],
+      "wall_seconds": 52.31662445800612
+    },
+    {
+      "envs": 6,
+      "batch_size": 256,
+      "steps": 256,
+      "overlap": "on",
+      "steps_per_second": 493.3,
+      "learn_seconds": 0.77,
+      "wait_seconds": 2.37,
+      "updates": [
+        {
+          "seconds": 3.13,
+          "learn_seconds": 0.95,
+          "wait_seconds": 2.18,
+          "steps_per_second": 491.3
+        },
+        {
+          "seconds": 3.11,
+          "learn_seconds": 0.81,
+          "wait_seconds": 2.3,
+          "steps_per_second": 493.9
+        },
+        {
+          "seconds": 3.11,
+          "learn_seconds": 0.79,
+          "wait_seconds": 2.32,
+          "steps_per_second": 493.3
+        },
+        {
+          "seconds": 3.18,
+          "learn_seconds": 0.78,
+          "wait_seconds": 2.4,
+          "steps_per_second": 482.5
+        },
+        {
+          "seconds": 3.15,
+          "learn_seconds": 0.77,
+          "wait_seconds": 2.37,
+          "steps_per_second": 488.1
+        },
+        {
+          "seconds": 3.12,
+          "learn_seconds": 0.74,
+          "wait_seconds": 2.38,
+          "steps_per_second": 491.8
+        },
+        {
+          "seconds": 3.11,
+          "learn_seconds": 0.77,
+          "wait_seconds": 2.34,
+          "steps_per_second": 493.6
+        },
+        {
+          "seconds": 3.13,
+          "learn_seconds": 0.76,
+          "wait_seconds": 2.38,
+          "steps_per_second": 490.1
+        },
+        {
+          "seconds": 3.11,
+          "learn_seconds": 0.78,
+          "wait_seconds": 2.33,
+          "steps_per_second": 494.0
+        },
+        {
+          "seconds": 3.1,
+          "learn_seconds": 0.76,
+          "wait_seconds": 2.34,
+          "steps_per_second": 494.8
+        },
+        {
+          "seconds": 3.11,
+          "learn_seconds": 0.71,
+          "wait_seconds": 2.4,
+          "steps_per_second": 493.4
+        },
+        {
+          "seconds": 0.24,
+          "learn_seconds": 0.23,
+          "wait_seconds": 0.0,
+          "steps_per_second": 6314.2
+        }
+      ],
+      "wall_seconds": 39.536037540994585
+    },
+    {
+      "envs": 6,
+      "batch_size": 1024,
+      "steps": 256,
+      "overlap": "on",
+      "steps_per_second": 491.8,
+      "learn_seconds": 0.68,
+      "wait_seconds": 2.44,
+      "updates": [
+        {
+          "seconds": 3.13,
+          "learn_seconds": 0.87,
+          "wait_seconds": 2.26,
+          "steps_per_second": 491.0
+        },
+        {
+          "seconds": 3.11,
+          "learn_seconds": 0.66,
+          "wait_seconds": 2.45,
+          "steps_per_second": 493.6
+        },
+        {
+          "seconds": 3.12,
+          "learn_seconds": 0.66,
+          "wait_seconds": 2.46,
+          "steps_per_second": 491.8
+        },
+        {
+          "seconds": 3.13,
+          "learn_seconds": 0.7,
+          "wait_seconds": 2.43,
+          "steps_per_second": 490.1
+        },
+        {
+          "seconds": 3.12,
+          "learn_seconds": 0.68,
+          "wait_seconds": 2.45,
+          "steps_per_second": 491.9
+        },
+        {
+          "seconds": 3.12,
+          "learn_seconds": 0.7,
+          "wait_seconds": 2.41,
+          "steps_per_second": 492.9
+        },
+        {
+          "seconds": 3.12,
+          "learn_seconds": 0.68,
+          "wait_seconds": 2.44,
+          "steps_per_second": 492.5
+        },
+        {
+          "seconds": 3.13,
+          "learn_seconds": 0.68,
+          "wait_seconds": 2.45,
+          "steps_per_second": 491.1
+        },
+        {
+          "seconds": 3.19,
+          "learn_seconds": 0.68,
+          "wait_seconds": 2.51,
+          "steps_per_second": 480.8
+        },
+        {
+          "seconds": 3.13,
+          "learn_seconds": 0.69,
+          "wait_seconds": 2.44,
+          "steps_per_second": 490.5
+        },
+        {
+          "seconds": 3.12,
+          "learn_seconds": 0.69,
+          "wait_seconds": 2.43,
+          "steps_per_second": 492.5
+        },
+        {
+          "seconds": 0.24,
+          "learn_seconds": 0.22,
+          "wait_seconds": 0.0,
+          "steps_per_second": 6415.9
+        }
+      ],
+      "wall_seconds": 39.3464740410127
+    },
+    {
+      "envs": 4,
+      "batch_size": 512,
+      "steps": 256,
+      "overlap": "on",
+      "steps_per_second": 479.1,
+      "learn_seconds": 0.35,
+      "wait_seconds": 1.78,
+      "updates": [
+        {
+          "seconds": 2.14,
+          "learn_seconds": 0.5,
+          "wait_seconds": 1.64,
+          "steps_per_second": 478.3
+        },
+        {
+          "seconds": 2.12,
+          "learn_seconds": 0.36,
+          "wait_seconds": 1.76,
+          "steps_per_second": 483.0
+        },
+        {
+          "seconds": 2.12,
+          "learn_seconds": 0.34,
+          "wait_seconds": 1.78,
+          "steps_per_second": 482.6
+        },
+        {
+          "seconds": 2.12,
+          "learn_seconds": 0.36,
+          "wait_seconds": 1.75,
+          "steps_per_second": 483.0
+        },
+        {
+          "seconds": 2.13,
+          "learn_seconds": 0.36,
+          "wait_seconds": 1.77,
+          "steps_per_second": 480.4
+        },
+        {
+          "seconds": 2.14,
+          "learn_seconds": 0.34,
+          "wait_seconds": 1.79,
+          "steps_per_second": 478.7
+        },
+        {
+          "seconds": 2.14,
+          "learn_seconds": 0.36,
+          "wait_seconds": 1.78,
+          "steps_per_second": 478.6
+        },
+        {
+          "seconds": 2.14,
+          "learn_seconds": 0.34,
+          "wait_seconds": 1.8,
+          "steps_per_second": 477.6
+        },
+        {
+          "seconds": 2.14,
+          "learn_seconds": 0.35,
+          "wait_seconds": 1.79,
+          "steps_per_second": 478.9
+        },
+        {
+          "seconds": 2.14,
+          "learn_seconds": 0.37,
+          "wait_seconds": 1.77,
+          "steps_per_second": 479.1
+        },
+        {
+          "seconds": 2.12,
+          "learn_seconds": 0.35,
+          "wait_seconds": 1.76,
+          "steps_per_second": 483.5
+        },
+        {
+          "seconds": 0.17,
+          "learn_seconds": 0.15,
+          "wait_seconds": 0.0,
+          "steps_per_second": 6088.9
+        }
+      ],
+      "wall_seconds": 27.21221866698761
+    },
+    {
+      "envs": 6,
+      "batch_size": 512,
+      "steps": 256,
+      "overlap": "on",
+      "steps_per_second": 491.7,
+      "learn_seconds": 0.71,
+      "wait_seconds": 2.41,
+      "updates": [
+        {
+          "seconds": 3.15,
+          "learn_seconds": 0.89,
+          "wait_seconds": 2.26,
+          "steps_per_second": 487.5
+        },
+        {
+          "seconds": 3.14,
+          "learn_seconds": 0.72,
+          "wait_seconds": 2.41,
+          "steps_per_second": 489.7
+        },
+        {
+          "seconds": 3.14,
+          "learn_seconds": 0.72,
+          "wait_seconds": 2.41,
+          "steps_per_second": 489.4
+        },
+        {
+          "seconds": 3.13,
+          "learn_seconds": 0.71,
+          "wait_seconds": 2.42,
+          "steps_per_second": 490.0
+        },
+        {
+          "seconds": 3.12,
+          "learn_seconds": 0.71,
+          "wait_seconds": 2.41,
+          "steps_per_second": 492.2
+        },
+        {
+          "seconds": 3.12,
+          "learn_seconds": 0.7,
+          "wait_seconds": 2.42,
+          "steps_per_second": 491.7
+        },
+        {
+          "seconds": 3.12,
+          "learn_seconds": 0.71,
+          "wait_seconds": 2.41,
+          "steps_per_second": 492.4
+        },
+        {
+          "seconds": 3.12,
+          "learn_seconds": 0.72,
+          "wait_seconds": 2.4,
+          "steps_per_second": 493.1
+        },
+        {
+          "seconds": 3.12,
+          "learn_seconds": 0.7,
+          "wait_seconds": 2.42,
+          "steps_per_second": 491.6
+        },
+        {
+          "seconds": 3.13,
+          "learn_seconds": 0.7,
+          "wait_seconds": 2.43,
+          "steps_per_second": 491.4
+        },
+        {
+          "seconds": 3.12,
+          "learn_seconds": 0.74,
+          "wait_seconds": 2.37,
+          "steps_per_second": 493.0
+        },
+        {
+          "seconds": 0.24,
+          "learn_seconds": 0.23,
+          "wait_seconds": 0.0,
+          "steps_per_second": 6356.4
+        }
+      ],
+      "wall_seconds": 39.26825758299674
+    },
+    {
+      "envs": 6,
+      "batch_size": 512,
+      "steps": 256,
+      "overlap": "on",
+      "steps_per_second": 491.4,
+      "learn_seconds": 0.7,
+      "wait_seconds": 2.44,
+      "updates": [
+        {
+          "seconds": 3.13,
+          "learn_seconds": 0.9,
+          "wait_seconds": 2.23,
+          "steps_per_second": 490.3
+        },
+        {
+          "seconds": 3.12,
+          "learn_seconds": 0.7,
+          "wait_seconds": 2.42,
+          "steps_per_second": 492.8
+        },
+        {
+          "seconds": 3.15,
+          "learn_seconds": 0.71,
+          "wait_seconds": 2.44,
+          "steps_per_second": 488.4
+        },
+        {
+          "seconds": 3.11,
+          "learn_seconds": 0.67,
+          "wait_seconds": 2.44,
+          "steps_per_second": 494.5
+        },
+        {
+          "seconds": 2.97,
+          "learn_seconds": 0.75,
+          "wait_seconds": 2.22,
+          "steps_per_second": 517.7
+        },
+        {
+          "seconds": 3.01,
+          "learn_seconds": 0.71,
+          "wait_seconds": 2.29,
+          "steps_per_second": 510.9
+        },
+        {
+          "seconds": 3.17,
+          "learn_seconds": 0.7,
+          "wait_seconds": 2.47,
+          "steps_per_second": 484.9
+        },
+        {
+          "seconds": 3.31,
+          "learn_seconds": 0.66,
+          "wait_seconds": 2.65,
+          "steps_per_second": 463.8
+        },
+        {
+          "seconds": 3.4,
+          "learn_seconds": 0.63,
+          "wait_seconds": 2.78,
+          "steps_per_second": 451.3
+        },
+        {
+          "seconds": 3.13,
+          "learn_seconds": 0.96,
+          "wait_seconds": 2.17,
+          "steps_per_second": 491.4
+        },
+        {
+          "seconds": 3.02,
+          "learn_seconds": 0.67,
+          "wait_seconds": 2.35,
+          "steps_per_second": 508.7
+        },
+        {
+          "seconds": 0.24,
+          "learn_seconds": 0.22,
+          "wait_seconds": 0.0,
+          "steps_per_second": 6533.9
+        }
+      ],
+      "wall_seconds": 39.46625679200224
+    },
+    {
+      "envs": 4,
+      "batch_size": 512,
+      "steps": 256,
+      "overlap": "on",
+      "steps_per_second": 497.3,
+      "learn_seconds": 0.35,
+      "wait_seconds": 1.71,
+      "updates": [
+        {
+          "seconds": 2.0,
+          "learn_seconds": 0.5,
+          "wait_seconds": 1.51,
+          "steps_per_second": 511.0
+        },
+        {
+          "seconds": 1.97,
+          "learn_seconds": 0.36,
+          "wait_seconds": 1.62,
+          "steps_per_second": 518.7
+        },
+        {
+          "seconds": 2.08,
+          "learn_seconds": 0.35,
+          "wait_seconds": 1.73,
+          "steps_per_second": 492.7
+        },
+        {
+          "seconds": 2.06,
+          "learn_seconds": 0.34,
+          "wait_seconds": 1.72,
+          "steps_per_second": 497.3
+        },
+        {
+          "seconds": 1.95,
+          "learn_seconds": 0.35,
+          "wait_seconds": 1.59,
+          "steps_per_second": 526.1
+        },
+        {
+          "seconds": 2.08,
+          "learn_seconds": 0.35,
+          "wait_seconds": 1.73,
+          "steps_per_second": 493.4
+        },
+        {
+          "seconds": 2.11,
+          "learn_seconds": 0.37,
+          "wait_seconds": 1.74,
+          "steps_per_second": 484.2
+        },
+        {
+          "seconds": 2.04,
+          "learn_seconds": 0.35,
+          "wait_seconds": 1.69,
+          "steps_per_second": 501.0
+        },
+        {
+          "seconds": 2.04,
+          "learn_seconds": 0.35,
+          "wait_seconds": 1.69,
+          "steps_per_second": 501.1
+        },
+        {
+          "seconds": 2.06,
+          "learn_seconds": 0.35,
+          "wait_seconds": 1.71,
+          "steps_per_second": 496.7
+        },
+        {
+          "seconds": 2.03,
+          "learn_seconds": 0.37,
+          "wait_seconds": 1.66,
+          "steps_per_second": 505.6
+        },
+        {
+          "seconds": 0.16,
+          "learn_seconds": 0.14,
+          "wait_seconds": 0.0,
+          "steps_per_second": 6575.5
+        }
+      ],
+      "wall_seconds": 26.28086174999771
+    },
+    {
+      "envs": 6,
+      "batch_size": 1024,
+      "steps": 256,
+      "overlap": "on",
+      "steps_per_second": 537.5,
+      "learn_seconds": 0.7,
+      "wait_seconds": 2.16,
+      "updates": [
+        {
+          "seconds": 3.02,
+          "learn_seconds": 0.87,
+          "wait_seconds": 2.15,
+          "steps_per_second": 508.3
+        },
+        {
+          "seconds": 2.88,
+          "learn_seconds": 0.73,
+          "wait_seconds": 2.16,
+          "steps_per_second": 532.5
+        },
+        {
+          "seconds": 2.86,
+          "learn_seconds": 0.7,
+          "wait_seconds": 2.16,
+          "steps_per_second": 537.5
+        },
+        {
+          "seconds": 2.86,
+          "learn_seconds": 0.72,
+          "wait_seconds": 2.14,
+          "steps_per_second": 537.8
+        },
+        {
+          "seconds": 2.86,
+          "learn_seconds": 0.72,
+          "wait_seconds": 2.14,
+          "steps_per_second": 536.8
+        },
+        {
+          "seconds": 2.88,
+          "learn_seconds": 0.7,
+          "wait_seconds": 2.18,
+          "steps_per_second": 533.7
+        },
+        {
+          "seconds": 2.86,
+          "learn_seconds": 0.7,
+          "wait_seconds": 2.16,
+          "steps_per_second": 537.9
+        },
+        {
+          "seconds": 2.86,
+          "learn_seconds": 0.71,
+          "wait_seconds": 2.15,
+          "steps_per_second": 537.6
+        },
+        {
+          "seconds": 2.86,
+          "learn_seconds": 0.66,
+          "wait_seconds": 2.2,
+          "steps_per_second": 536.7
+        },
+        {
+          "seconds": 2.88,
+          "learn_seconds": 0.7,
+          "wait_seconds": 2.18,
+          "steps_per_second": 534.0
+        },
+        {
+          "seconds": 2.85,
+          "learn_seconds": 0.69,
+          "wait_seconds": 2.17,
+          "steps_per_second": 538.2
+        },
+        {
+          "seconds": 0.22,
+          "learn_seconds": 0.2,
+          "wait_seconds": 0.0,
+          "steps_per_second": 7131.3
+        }
+      ],
+      "wall_seconds": 36.14880945799814
+    },
+    {
+      "envs": 6,
+      "batch_size": 256,
+      "steps": 256,
+      "overlap": "on",
+      "steps_per_second": 535.4,
+      "learn_seconds": 0.77,
+      "wait_seconds": 2.1,
+      "updates": [
+        {
+          "seconds": 2.88,
+          "learn_seconds": 0.93,
+          "wait_seconds": 1.95,
+          "steps_per_second": 533.1
+        },
+        {
+          "seconds": 2.87,
+          "learn_seconds": 0.78,
+          "wait_seconds": 2.09,
+          "steps_per_second": 536.1
+        },
+        {
+          "seconds": 2.87,
+          "learn_seconds": 0.79,
+          "wait_seconds": 2.08,
+          "steps_per_second": 534.5
+        },
+        {
+          "seconds": 2.87,
+          "learn_seconds": 0.76,
+          "wait_seconds": 2.12,
+          "steps_per_second": 534.4
+        },
+        {
+          "seconds": 2.87,
+          "learn_seconds": 0.79,
+          "wait_seconds": 2.08,
+          "steps_per_second": 534.9
+        },
+        {
+          "seconds": 2.87,
+          "learn_seconds": 0.77,
+          "wait_seconds": 2.1,
+          "steps_per_second": 536.1
+        },
+        {
+          "seconds": 2.87,
+          "learn_seconds": 0.76,
+          "wait_seconds": 2.11,
+          "steps_per_second": 535.7
+        },
+        {
+          "seconds": 2.87,
+          "learn_seconds": 0.77,
+          "wait_seconds": 2.1,
+          "steps_per_second": 536.0
+        },
+        {
+          "seconds": 2.87,
+          "learn_seconds": 0.77,
+          "wait_seconds": 2.1,
+          "steps_per_second": 535.0
+        },
+        {
+          "seconds": 2.87,
+          "learn_seconds": 0.76,
+          "wait_seconds": 2.11,
+          "steps_per_second": 535.4
+        },
+        {
+          "seconds": 2.87,
+          "learn_seconds": 0.76,
+          "wait_seconds": 2.11,
+          "steps_per_second": 535.8
+        },
+        {
+          "seconds": 0.22,
+          "learn_seconds": 0.21,
+          "wait_seconds": 0.0,
+          "steps_per_second": 6901.3
+        }
+      ],
+      "wall_seconds": 36.04226545900747
+    },
+    {
+      "envs": 8,
+      "batch_size": 1024,
+      "steps": 256,
+      "overlap": "on",
+      "steps_per_second": 538.5,
+      "learn_seconds": 1.23,
+      "wait_seconds": 2.57,
+      "updates": [
+        {
+          "seconds": 3.88,
+          "learn_seconds": 1.9,
+          "wait_seconds": 1.97,
+          "steps_per_second": 528.2
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.24,
+          "wait_seconds": 2.57,
+          "steps_per_second": 538.6
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.23,
+          "wait_seconds": 2.57,
+          "steps_per_second": 539.3
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.23,
+          "wait_seconds": 2.58,
+          "steps_per_second": 538.5
+        },
+        {
+          "seconds": 3.81,
+          "learn_seconds": 1.2,
+          "wait_seconds": 2.6,
+          "steps_per_second": 538.2
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.24,
+          "wait_seconds": 2.56,
+          "steps_per_second": 538.9
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.25,
+          "wait_seconds": 2.55,
+          "steps_per_second": 538.5
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.22,
+          "wait_seconds": 2.58,
+          "steps_per_second": 539.1
+        },
+        {
+          "seconds": 3.81,
+          "learn_seconds": 1.24,
+          "wait_seconds": 2.57,
+          "steps_per_second": 537.1
+        },
+        {
+          "seconds": 3.81,
+          "learn_seconds": 1.31,
+          "wait_seconds": 2.5,
+          "steps_per_second": 538.1
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.22,
+          "wait_seconds": 2.59,
+          "steps_per_second": 538.4
+        },
+        {
+          "seconds": 0.29,
+          "learn_seconds": 0.27,
+          "wait_seconds": 0.0,
+          "steps_per_second": 7118.7
+        }
+      ],
+      "wall_seconds": 47.580903791997116
+    },
+    {
+      "envs": 8,
+      "batch_size": 512,
+      "steps": 256,
+      "overlap": "on",
+      "steps_per_second": 539.3,
+      "learn_seconds": 1.28,
+      "wait_seconds": 2.52,
+      "updates": [
+        {
+          "seconds": 3.98,
+          "learn_seconds": 1.75,
+          "wait_seconds": 2.23,
+          "steps_per_second": 514.1
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.27,
+          "wait_seconds": 2.53,
+          "steps_per_second": 539.2
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.29,
+          "wait_seconds": 2.51,
+          "steps_per_second": 539.3
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.28,
+          "wait_seconds": 2.52,
+          "steps_per_second": 539.0
+        },
+        {
+          "seconds": 3.84,
+          "learn_seconds": 1.28,
+          "wait_seconds": 2.56,
+          "steps_per_second": 533.9
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.27,
+          "wait_seconds": 2.52,
+          "steps_per_second": 539.5
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.27,
+          "wait_seconds": 2.53,
+          "steps_per_second": 539.1
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.27,
+          "wait_seconds": 2.53,
+          "steps_per_second": 539.6
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.28,
+          "wait_seconds": 2.52,
+          "steps_per_second": 539.1
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.26,
+          "wait_seconds": 2.53,
+          "steps_per_second": 539.5
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.31,
+          "wait_seconds": 2.49,
+          "steps_per_second": 539.6
+        },
+        {
+          "seconds": 0.29,
+          "learn_seconds": 0.28,
+          "wait_seconds": 0.0,
+          "steps_per_second": 7086.5
+        }
+      ],
+      "wall_seconds": 47.72460875000979
+    },
+    {
+      "envs": 8,
+      "batch_size": 512,
+      "steps": 128,
+      "overlap": "on",
+      "steps_per_second": 539.0,
+      "learn_seconds": 0.64,
+      "wait_seconds": 1.26,
+      "updates": [
+        {
+          "seconds": 1.97,
+          "learn_seconds": 1.04,
+          "wait_seconds": 0.93,
+          "steps_per_second": 519.9
+        },
+        {
+          "seconds": 1.9,
+          "learn_seconds": 0.63,
+          "wait_seconds": 1.28,
+          "steps_per_second": 538.2
+        },
+        {
+          "seconds": 1.9,
+          "learn_seconds": 0.65,
+          "wait_seconds": 1.25,
+          "steps_per_second": 539.2
+        },
+        {
+          "seconds": 1.9,
+          "learn_seconds": 0.63,
+          "wait_seconds": 1.27,
+          "steps_per_second": 538.2
+        },
+        {
+          "seconds": 1.9,
+          "learn_seconds": 0.66,
+          "wait_seconds": 1.24,
+          "steps_per_second": 538.7
+        },
+        {
+          "seconds": 1.9,
+          "learn_seconds": 0.65,
+          "wait_seconds": 1.25,
+          "steps_per_second": 539.3
+        },
+        {
+          "seconds": 1.9,
+          "learn_seconds": 0.63,
+          "wait_seconds": 1.27,
+          "steps_per_second": 539.0
+        },
+        {
+          "seconds": 1.9,
+          "learn_seconds": 0.63,
+          "wait_seconds": 1.27,
+          "steps_per_second": 539.0
+        },
+        {
+          "seconds": 1.9,
+          "learn_seconds": 0.64,
+          "wait_seconds": 1.26,
+          "steps_per_second": 539.6
+        },
+        {
+          "seconds": 1.9,
+          "learn_seconds": 0.64,
+          "wait_seconds": 1.26,
+          "steps_per_second": 538.6
+        },
+        {
+          "seconds": 1.9,
+          "learn_seconds": 0.64,
+          "wait_seconds": 1.26,
+          "steps_per_second": 538.8
+        },
+        {
+          "seconds": 0.16,
+          "learn_seconds": 0.14,
+          "wait_seconds": 0.0,
+          "steps_per_second": 6414.5
+        }
+      ],
+      "wall_seconds": 24.800818166011595
+    },
+    {
+      "envs": 8,
+      "batch_size": 512,
+      "steps": 512,
+      "overlap": "on",
+      "steps_per_second": 529.4,
+      "learn_seconds": 2.47,
+      "wait_seconds": 5.3,
+      "updates": [
+        {
+          "seconds": 7.69,
+          "learn_seconds": 2.81,
+          "wait_seconds": 4.88,
+          "steps_per_second": 532.6
+        },
+        {
+          "seconds": 7.79,
+          "learn_seconds": 2.44,
+          "wait_seconds": 5.35,
+          "steps_per_second": 525.8
+        },
+        {
+          "seconds": 8.16,
+          "learn_seconds": 2.42,
+          "wait_seconds": 5.74,
+          "steps_per_second": 501.8
+        },
+        {
+          "seconds": 8.31,
+          "learn_seconds": 2.54,
+          "wait_seconds": 5.77,
+          "steps_per_second": 493.0
+        },
+        {
+          "seconds": 8.21,
+          "learn_seconds": 2.62,
+          "wait_seconds": 5.59,
+          "steps_per_second": 498.7
+        },
+        {
+          "seconds": 7.74,
+          "learn_seconds": 2.43,
+          "wait_seconds": 5.31,
+          "steps_per_second": 529.4
+        },
+        {
+          "seconds": 7.64,
+          "learn_seconds": 2.45,
+          "wait_seconds": 5.19,
+          "steps_per_second": 536.1
+        },
+        {
+          "seconds": 7.66,
+          "learn_seconds": 2.51,
+          "wait_seconds": 5.15,
+          "steps_per_second": 534.9
+        },
+        {
+          "seconds": 7.67,
+          "learn_seconds": 2.45,
+          "wait_seconds": 5.23,
+          "steps_per_second": 533.9
+        },
+        {
+          "seconds": 7.64,
+          "learn_seconds": 2.47,
+          "wait_seconds": 5.18,
+          "steps_per_second": 535.8
+        },
+        {
+          "seconds": 7.78,
+          "learn_seconds": 2.48,
+          "wait_seconds": 5.3,
+          "steps_per_second": 526.7
+        },
+        {
+          "seconds": 0.58,
+          "learn_seconds": 0.57,
+          "wait_seconds": 0.0,
+          "steps_per_second": 7035.6
+        }
+      ],
+      "wall_seconds": 95.9650803340046
+    },
+    {
+      "envs": 8,
+      "batch_size": 512,
+      "steps": 256,
+      "overlap": "off",
+      "steps_per_second": 475.7,
+      "learn_seconds": 0.28,
+      "wait_seconds": 4.01,
+      "updates": [
+        {
+          "seconds": 4.38,
+          "learn_seconds": 0.53,
+          "wait_seconds": 3.85,
+          "steps_per_second": 468.0
+        },
+        {
+          "seconds": 4.41,
+          "learn_seconds": 0.28,
+          "wait_seconds": 4.13,
+          "steps_per_second": 464.2
+        },
+        {
+          "seconds": 4.31,
+          "learn_seconds": 0.3,
+          "wait_seconds": 4.01,
+          "steps_per_second": 474.7
+        },
+        {
+          "seconds": 4.42,
+          "learn_seconds": 0.27,
+          "wait_seconds": 4.14,
+          "steps_per_second": 463.6
+        },
+        {
+          "seconds": 4.69,
+          "learn_seconds": 0.33,
+          "wait_seconds": 4.37,
+          "steps_per_second": 436.3
+        },
+        {
+          "seconds": 4.34,
+          "learn_seconds": 0.33,
+          "wait_seconds": 4.01,
+          "steps_per_second": 471.6
+        },
+        {
+          "seconds": 3.99,
+          "learn_seconds": 0.27,
+          "wait_seconds": 3.72,
+          "steps_per_second": 512.8
+        },
+        {
+          "seconds": 4.03,
+          "learn_seconds": 0.27,
+          "wait_seconds": 3.75,
+          "steps_per_second": 508.4
+        },
+        {
+          "seconds": 4.14,
+          "learn_seconds": 0.27,
+          "wait_seconds": 3.87,
+          "steps_per_second": 494.7
+        },
+        {
+          "seconds": 4.31,
+          "learn_seconds": 0.28,
+          "wait_seconds": 4.02,
+          "steps_per_second": 475.7
+        },
+        {
+          "seconds": 4.0,
+          "learn_seconds": 0.28,
+          "wait_seconds": 3.72,
+          "steps_per_second": 512.0
+        },
+        {
+          "seconds": 0.31,
+          "learn_seconds": 0.29,
+          "wait_seconds": 0.0,
+          "steps_per_second": 6692.7
+        }
+      ],
+      "wall_seconds": 53.206963958000415
+    },
+    {
+      "envs": 8,
+      "batch_size": 512,
+      "steps": 256,
+      "overlap": "off",
+      "steps_per_second": 486.4,
+      "learn_seconds": 0.28,
+      "wait_seconds": 3.94,
+      "updates": [
+        {
+          "seconds": 4.18,
+          "learn_seconds": 0.46,
+          "wait_seconds": 3.72,
+          "steps_per_second": 489.8
+        },
+        {
+          "seconds": 3.99,
+          "learn_seconds": 0.28,
+          "wait_seconds": 3.71,
+          "steps_per_second": 513.9
+        },
+        {
+          "seconds": 3.98,
+          "learn_seconds": 0.28,
+          "wait_seconds": 3.71,
+          "steps_per_second": 514.2
+        },
+        {
+          "seconds": 4.04,
+          "learn_seconds": 0.27,
+          "wait_seconds": 3.76,
+          "steps_per_second": 507.3
+        },
+        {
+          "seconds": 3.98,
+          "learn_seconds": 0.28,
+          "wait_seconds": 3.7,
+          "steps_per_second": 514.7
+        },
+        {
+          "seconds": 4.21,
+          "learn_seconds": 0.27,
+          "wait_seconds": 3.94,
+          "steps_per_second": 486.4
+        },
+        {
+          "seconds": 4.2,
+          "learn_seconds": 0.28,
+          "wait_seconds": 3.93,
+          "steps_per_second": 487.2
+        },
+        {
+          "seconds": 4.23,
+          "learn_seconds": 0.28,
+          "wait_seconds": 3.95,
+          "steps_per_second": 484.3
+        },
+        {
+          "seconds": 4.47,
+          "learn_seconds": 0.29,
+          "wait_seconds": 4.18,
+          "steps_per_second": 457.8
+        },
+        {
+          "seconds": 4.35,
+          "learn_seconds": 0.31,
+          "wait_seconds": 4.04,
+          "steps_per_second": 471.0
+        },
+        {
+          "seconds": 4.38,
+          "learn_seconds": 0.28,
+          "wait_seconds": 4.1,
+          "steps_per_second": 467.1
+        },
+        {
+          "seconds": 0.3,
+          "learn_seconds": 0.28,
+          "wait_seconds": 0.0,
+          "steps_per_second": 6855.4
+        }
+      ],
+      "wall_seconds": 52.13449412499904
+    },
+    {
+      "envs": 8,
+      "batch_size": 512,
+      "steps": 512,
+      "overlap": "on",
+      "steps_per_second": 518.9,
+      "learn_seconds": 2.55,
+      "wait_seconds": 5.56,
+      "updates": [
+        {
+          "seconds": 8.55,
+          "learn_seconds": 2.99,
+          "wait_seconds": 5.55,
+          "steps_per_second": 479.3
+        },
+        {
+          "seconds": 8.44,
+          "learn_seconds": 2.82,
+          "wait_seconds": 5.63,
+          "steps_per_second": 485.3
+        },
+        {
+          "seconds": 8.59,
+          "learn_seconds": 2.79,
+          "wait_seconds": 5.81,
+          "steps_per_second": 476.8
+        },
+        {
+          "seconds": 8.43,
+          "learn_seconds": 2.77,
+          "wait_seconds": 5.66,
+          "steps_per_second": 485.9
+        },
+        {
+          "seconds": 7.89,
+          "learn_seconds": 2.26,
+          "wait_seconds": 5.64,
+          "steps_per_second": 518.9
+        },
+        {
+          "seconds": 8.07,
+          "learn_seconds": 2.51,
+          "wait_seconds": 5.56,
+          "steps_per_second": 507.7
+        },
+        {
+          "seconds": 8.42,
+          "learn_seconds": 2.52,
+          "wait_seconds": 5.9,
+          "steps_per_second": 486.5
+        },
+        {
+          "seconds": 7.72,
+          "learn_seconds": 2.84,
+          "wait_seconds": 4.88,
+          "steps_per_second": 530.7
+        },
+        {
+          "seconds": 7.63,
+          "learn_seconds": 2.55,
+          "wait_seconds": 5.07,
+          "steps_per_second": 537.1
+        },
+        {
+          "seconds": 7.61,
+          "learn_seconds": 2.55,
+          "wait_seconds": 5.06,
+          "steps_per_second": 538.0
+        },
+        {
+          "seconds": 7.61,
+          "learn_seconds": 2.53,
+          "wait_seconds": 5.08,
+          "steps_per_second": 538.2
+        },
+        {
+          "seconds": 0.56,
+          "learn_seconds": 0.54,
+          "wait_seconds": 0.0,
+          "steps_per_second": 7306.2
+        }
+      ],
+      "wall_seconds": 99.57564712500607
+    },
+    {
+      "envs": 8,
+      "batch_size": 512,
+      "steps": 128,
+      "overlap": "on",
+      "steps_per_second": 531.0,
+      "learn_seconds": 0.67,
+      "wait_seconds": 1.25,
+      "updates": [
+        {
+          "seconds": 1.94,
+          "learn_seconds": 1.09,
+          "wait_seconds": 0.85,
+          "steps_per_second": 527.6
+        },
+        {
+          "seconds": 1.92,
+          "learn_seconds": 0.66,
+          "wait_seconds": 1.26,
+          "steps_per_second": 534.5
+        },
+        {
+          "seconds": 1.9,
+          "learn_seconds": 0.68,
+          "wait_seconds": 1.23,
+          "steps_per_second": 537.7
+        },
+        {
+          "seconds": 1.9,
+          "learn_seconds": 0.66,
+          "wait_seconds": 1.24,
+          "steps_per_second": 537.7
+        },
+        {
+          "seconds": 1.92,
+          "learn_seconds": 0.65,
+          "wait_seconds": 1.26,
+          "steps_per_second": 533.8
+        },
+        {
+          "seconds": 1.9,
+          "learn_seconds": 0.67,
+          "wait_seconds": 1.23,
+          "steps_per_second": 538.2
+        },
+        {
+          "seconds": 1.93,
+          "learn_seconds": 0.64,
+          "wait_seconds": 1.29,
+          "steps_per_second": 530.1
+        },
+        {
+          "seconds": 1.93,
+          "learn_seconds": 0.67,
+          "wait_seconds": 1.25,
+          "steps_per_second": 531.0
+        },
+        {
+          "seconds": 1.93,
+          "learn_seconds": 0.66,
+          "wait_seconds": 1.27,
+          "steps_per_second": 529.6
+        },
+        {
+          "seconds": 1.96,
+          "learn_seconds": 0.69,
+          "wait_seconds": 1.27,
+          "steps_per_second": 522.3
+        },
+        {
+          "seconds": 2.0,
+          "learn_seconds": 0.91,
+          "wait_seconds": 1.09,
+          "steps_per_second": 511.5
+        },
+        {
+          "seconds": 0.17,
+          "learn_seconds": 0.15,
+          "wait_seconds": 0.0,
+          "steps_per_second": 6169.1
+        }
+      ],
+      "wall_seconds": 25.349242708005477
+    },
+    {
+      "envs": 8,
+      "batch_size": 512,
+      "steps": 256,
+      "overlap": "on",
+      "steps_per_second": 538.1,
+      "learn_seconds": 1.29,
+      "wait_seconds": 2.52,
+      "updates": [
+        {
+          "seconds": 3.87,
+          "learn_seconds": 1.63,
+          "wait_seconds": 2.23,
+          "steps_per_second": 529.5
+        },
+        {
+          "seconds": 3.83,
+          "learn_seconds": 1.32,
+          "wait_seconds": 2.51,
+          "steps_per_second": 534.5
+        },
+        {
+          "seconds": 3.81,
+          "learn_seconds": 1.3,
+          "wait_seconds": 2.51,
+          "steps_per_second": 537.7
+        },
+        {
+          "seconds": 3.81,
+          "learn_seconds": 1.29,
+          "wait_seconds": 2.52,
+          "steps_per_second": 538.1
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.3,
+          "wait_seconds": 2.5,
+          "steps_per_second": 538.6
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.31,
+          "wait_seconds": 2.49,
+          "steps_per_second": 538.4
+        },
+        {
+          "seconds": 3.8,
+          "learn_seconds": 1.28,
+          "wait_seconds": 2.52,
+          "steps_per_second": 538.5
+        },
+        {
+          "seconds": 3.81,
+          "learn_seconds": 1.29,
+          "wait_seconds": 2.52,
+          "steps_per_second": 538.1
+        },
+        {
+          "seconds": 3.81,
+          "learn_seconds": 1.31,
+          "wait_seconds": 2.5,
+          "steps_per_second": 537.6
+        },
+        {
+          "seconds": 3.91,
+          "learn_seconds": 1.29,
+          "wait_seconds": 2.61,
+          "steps_per_second": 524.4
+        },
+        {
+          "seconds": 4.01,
+          "learn_seconds": 1.2,
+          "wait_seconds": 2.82,
+          "steps_per_second": 510.5
+        },
+        {
+          "seconds": 0.29,
+          "learn_seconds": 0.27,
+          "wait_seconds": 0.0,
+          "steps_per_second": 7096.8
+        }
+      ],
+      "wall_seconds": 48.247056541993516
+    }
+  ],
+  "recommendation": {
+    "envs": 8,
+    "batch_size": 512,
+    "steps": 256,
+    "overlap": "on",
+    "note": "Practical choice among near-tied configurations; 128 steps also performs well. No statistically established improvement over six workers/batch 256. Overlap off consistently slower. Training success not evaluated."
+  }
+}
