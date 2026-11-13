@@ -25,7 +25,8 @@ that path then receives subsequent saves. Architecture and state dictionaries
 remain compatible. Evaluation uses CPU policy inference and the saved settings.
 
 CUDA training enables fused Adam, TF32 and cuDNN autotuning, with channels-last
-image layout, 1024-sample minibatches and overlapping CPU rollouts/GPU updates.
+image layout, 1024-sample minibatches and batched GPU actor inference. Collection and learning alternate.
+Use `--actors numpy` to compare the original overlapping CPU actor path.
 Physics and rewards retain the original defaults. Rollout images stay uint8
 until minibatch processing. Workers remain torch-free and single-threaded.
 Default workers are capped at 16 with two logical cores reserved; learner CPU
@@ -44,10 +45,14 @@ python training/code/learned_control_rtx6000.py benchmark --envs 24
 Repeat with `--batch-size 512`, `1024`, and `2048` to compare minibatches.
 Large minibatches change the number of PPO optimizer steps, so compare held-out
 success rates as well as throughput. Filling 96 GB of VRAM is not a useful target
-for this small CNN: CPU MuJoCo physics, rendering and NumPy actor inference can
-dominate runtime. This remains the original worker architecture, not GPU physics.
+for this small CNN: CPU MuJoCo physics, and rendering can
+dominate runtime. Physics still runs in CPU workers; this is not GPU physics.
 Actual fastest settings depend on the remote CPU and rendering setup.
 
 Local validation covers CLI parsing, NumPy/PyTorch policy agreement and a CPU
 backward/optimizer step for both critic layouts. CUDA execution and end-to-end
 throughput must be validated on the NVIDIA machine; no RTX speedup is claimed.
+
+The final update reports `steps_per_second=nan` because there is no next
+rollout wait to time. It is excluded from benchmark scoring. Benchmark settings
+are printed, not automatically applied to subsequent training commands.

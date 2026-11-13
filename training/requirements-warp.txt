@@ -1,0 +1,7 @@
+# Install into the remote machine's CUDA-enabled PyTorch environment.
+# Pinned to the inspected API; upstream rendering signatures have changed.
+--extra-index-url https://py.mujoco.org/
+--extra-index-url https://pypi.nvidia.com/
+mujoco-warp @ git+https://github.com/google-deepmind/mujoco_warp.git@31a35e5ac13a75eafd856d6abe4f0c0ac06dad31
+pillow
+huggingface_hub>=0.27,<2

@@ -1,3 +1,5 @@
+For NVIDIA GPU physics and batched RGB training, see [MuJoCo Warp](MUJOCO_WARP.md).
+
 # Closed-loop learned control on a Mac
 
 The new experimental entry point is `code/learned_control.py`. It trains a small

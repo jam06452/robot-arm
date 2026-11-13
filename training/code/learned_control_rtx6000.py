@@ -456,6 +456,10 @@ class SharedArrays:
 
 def rollout_spec(slots, envs, steps, size, parameter_count, snapshot_size):
     return {
+        'live_images': (np.uint8, (envs, size, size, 3)),
+        'live_proprio': (np.float32, (envs, PROPRIO)),
+        'live_priv': (np.float32, (envs, PRIV)),
+        'live_result': (np.float32, (envs, ACTIONS + 2)),
         'images': (np.uint8, (slots, envs, steps, size, size, 3)),
         'proprio': (np.float32, (slots, envs, steps, PROPRIO)),
         'priv': (np.float32, (slots, envs, steps, PRIV)),
@@ -569,6 +573,16 @@ def rollout_worker(connection, index, shm_name, spec, config):
             env.tolerance = float(curriculum[0])  # curriculum: tightened by the learner as success improves
             return env.reset()
 
+        def gpu_infer(frame, proprio, priv):
+            shared['live_images'][index] = frame
+            shared['live_proprio'][index] = proprio
+            shared['live_priv'][index] = priv
+            connection.send(('infer', None))
+            command, _ = connection.recv()
+            if command != 'inferred':
+                raise EOFError()
+            return shared['live_result'][index].copy()
+
         frame, proprio = reset()
         priv = env.privileged()
         while True:
@@ -577,7 +591,8 @@ def rollout_worker(connection, index, shm_name, spec, config):
                 break
             if command != 'collect':
                 raise ValueError(f'Unknown worker command: {command}')
-            policy.load(weights)
+            if not config['gpu_actors']:
+                policy.load(weights)
             images, props, privs = (shared[k][slot, index] for k in ('images', 'proprio', 'priv'))
             actions, logp = shared['actions'][slot, index], shared['logp'][slot, index]
             values, rewards = shared['values'][slot, index], shared['rewards'][slot, index]
@@ -589,7 +604,11 @@ def rollout_worker(connection, index, shm_name, spec, config):
                 images[t] = frame
                 props[t] = proprio
                 privs[t] = priv
-                action, logp[t], values[t] = policy.act(frame, proprio, priv)
+                if config['gpu_actors']:
+                    result = gpu_infer(frame, proprio, priv)
+                    action, logp[t], values[t] = result[:ACTIONS], result[ACTIONS], result[ACTIONS + 1]
+                else:
+                    action, logp[t], values[t] = policy.act(frame, proprio, priv)
                 actions[t] = action
                 reward, done, success = env.step(action)
                 rewards[t] = reward
@@ -611,7 +630,8 @@ def rollout_worker(connection, index, shm_name, spec, config):
                     snapshot[nq + nv + nu] = d.time
                     snapshot[nq + nv + nu + 1:nq + nv + nu + 3] = env.target
                     snapshot[nq + nv + nu + 3] = 1.
-            shared['bootstrap'][slot, index] = policy.bootstrap(frame, proprio, priv)
+            shared['bootstrap'][slot, index] = (gpu_infer(frame, proprio, priv)[-1]
+                if config['gpu_actors'] else policy.bootstrap(frame, proprio, priv))
             shared['stats'][slot, index] = (episodes, wins, lifted_episodes, grasp_sum,
                                             env.unstable_resets - unstable_before)
             connection.send(('ok', None))
@@ -693,6 +713,56 @@ class RolloutWorkers:
         self.shared.close()
 
 
+class GPUActorWorkers(RolloutWorkers):
+    """One batched policy call per control step; workers only simulate and render."""
+    def __init__(self, count, spec, config, net, device):
+        self.net, self.device = net, device
+        self.privileged = config['privileged']
+        super().__init__(count, spec, config)
+
+    def wait(self, pump=None, timeout=600):
+        while self.pending:
+            statuses = []
+            deadline = time.monotonic() + timeout
+            for index in sorted(self.pending):
+                connection = self.connections[index]
+                while not connection.poll(.05):
+                    if pump:
+                        pump()
+                    if not self.processes[index].is_alive():
+                        raise RuntimeError(f'Worker {index} exited unexpectedly')
+                    if time.monotonic() > deadline:
+                        raise RuntimeError('GPU rollout workers timed out')
+                try:
+                    status, result = connection.recv()
+                except EOFError as error:
+                    raise RuntimeError('GPU rollout worker disconnected') from error
+                if status == 'error':
+                    raise RuntimeError(result)
+                statuses.append(status)
+            if all(status == 'ok' for status in statuses):
+                self.pending.clear()
+                return
+            if not all(status == 'infer' for status in statuses):
+                raise RuntimeError(f'Inconsistent GPU rollout requests: {statuses}')
+            data = self.shared
+            with torch.no_grad():
+                x = torch.from_numpy(data['live_images']).to(self.device)
+                q = torch.from_numpy(data['live_proprio']).to(self.device)
+                u = torch.from_numpy(data['live_priv']).to(self.device) if self.privileged else None
+                dist, value = self.net(x, q, u)
+                # Generate noise on CPU to avoid backend-specific random operator gaps.
+                noise = torch.randn_like(dist.mean)
+                action = dist.mean + dist.stddev * noise
+                logp = dist.log_prob(action).sum(-1)
+                result = torch.cat((action, logp[:, None], value[:, None]), dim=1)
+                data['live_result'][:] = result.cpu().numpy()
+            for connection in self.connections:
+                connection.send(('inferred', None))
+            if pump:
+                pump()
+
+
 class TrainingViewer:
     """Read-only mirror of worker zero's shared snapshot, never a second policy rollout."""
 
@@ -768,6 +838,8 @@ def evaluate(args, net, settings):
 
 
 def train(args, net, optimizer, device, first, settings, overlap):
+    if args.actors == 'gpu':
+        overlap = False
     envs, steps, size = args.envs, args.steps, settings['size']
     privileged = settings['privileged']
     total = envs * steps
@@ -775,7 +847,7 @@ def train(args, net, optimizer, device, first, settings, overlap):
     parameter_count = sum(p.numel() for p in net.parameters())
     verify_numpy_policy(net, size, privileged)
     viewer = TrainingViewer() if args.viewer else None
-    config = dict(seed=args.seed, horizon=args.horizon, quality=settings['quality'], size=size,
+    config = dict(gpu_actors=args.actors == 'gpu', seed=args.seed, horizon=args.horizon, quality=settings['quality'], size=size,
                   physics=settings['physics'], steps=steps, watch=viewer is not None,
                   reward=settings['reward'], privileged=privileged,
                   layout=[(name, tuple(p.shape)) for name, p in net.named_parameters()])
@@ -795,7 +867,8 @@ def train(args, net, optimizer, device, first, settings, overlap):
                              'or reduce --envs/--steps.')
     print(f'Shared rollouts: {shared_bytes / 1024**2:.0f} MiB; '
           f'estimated host budget: {estimated / 1024**3:.1f} GiB', flush=True)
-    workers = RolloutWorkers(envs, spec, config)
+    workers = (GPUActorWorkers(envs, spec, config, net, device) if args.actors == 'gpu'
+               else RolloutWorkers(envs, spec, config))
     data = workers.shared
     pump = (lambda: viewer.update(data['snapshot'])) if viewer else None
     tolerance = settings['tolerance']
@@ -803,6 +876,8 @@ def train(args, net, optimizer, device, first, settings, overlap):
     history = []
 
     def publish():
+        if args.actors == 'gpu':
+            return
         flat = torch.cat([p.detach().reshape(-1) for p in net.parameters()]).float().cpu().numpy()
         data['weights'][:] = flat
 
@@ -875,12 +950,15 @@ def train(args, net, optimizer, device, first, settings, overlap):
             if update % args.save_every == 0 or not more:
                 save_checkpoint(args, net, optimizer, update, settings, tolerance)
             now = time.perf_counter()
+            # Final update has no next rollout wait: exclude it from throughput.
+            rate = total / (now - previous) if more else float('nan')
             print(f'Update {update}: reward={mean_reward:.4f} '
                   f'successes={int(wins)}/{int(episodes)} lifted={int(lifted)}/{int(episodes)} '
                   f'grasp={grasp_sum / total:.3f} unstable={int(unstable)} tol={tolerance:.3f} loss={loss:.4f} '
                   f'seconds={now - previous:.2f} learn_seconds={learn_seconds:.2f} '
-                  f'wait_seconds={wait_seconds:.2f} steps_per_second={total / (now - previous):.1f}', flush=True)
-            rates.append(total / (now - previous))
+                  f'wait_seconds={wait_seconds:.2f} steps_per_second={rate:.1f}', flush=True)
+            if more:
+                rates.append(rate)
             previous = now
         return rates
     finally:
@@ -910,8 +988,9 @@ def benchmark(args, device, settings, overlap):
 
     results = {(n, overlap): trial(n, overlap) for n in candidates}
     best = max(results, key=results.get)
-    other = (best[0], not overlap)
-    results[other] = trial(*other)
+    if args.actors == 'numpy':
+        other = (best[0], not overlap)
+        results[other] = trial(*other)
     best = max(results, key=results.get)
     print(f'\nFastest: --envs {best[0]} --overlap {"on" if best[1] else "off"} '
           f'({results[best]:.0f} steps/s)', flush=True)
@@ -936,6 +1015,8 @@ def main():
     p.add_argument('--viewer', action='store_true',
                    help='Watch actual training worker 0 (on macOS run with mjpython)')
     p.add_argument('--device', choices=['auto', 'cpu', 'cuda'], default='auto')
+    p.add_argument('--actors', choices=['gpu', 'numpy'], default='gpu',
+                   help='Batch actor inference on the learner device; numpy keeps independent CPU actors')
     p.add_argument('--threads', type=int, default=None,
                    help='Learner CPU threads (default: 2). '
                         'Workers always use 1 thread each.')
@@ -986,6 +1067,10 @@ def main():
                 'use --device cpu only for local validation.')
     device = 'cuda' if available and args.device != 'cpu' and args.mode != 'evaluate' else 'cpu'
     overlap = args.mode != 'evaluate' and (args.overlap == 'on' or (args.overlap == 'auto' and device == 'cuda'))
+    if args.actors == 'gpu':
+        if args.overlap == 'on':
+            p.error('--actors gpu requires --overlap auto or off')
+        overlap = False
     threads = args.threads or 2
     torch.set_num_threads(threads)
     if device == 'cuda':
@@ -1032,7 +1117,7 @@ def main():
         if args.resume:
             optimizer.load_state_dict(state['optimizer'])
             first = state['update']
-    print(f'Learner={device}; actors=numpy (in-worker); learner_threads={threads}; rendering={quality}; '
+    print(f'Learner={device}; actors={args.actors}; learner_threads={threads}; rendering={quality}; '
           f'image={size}x{size}; overlap={overlap}; reward={reward}; privileged_critic={privileged}; '
           f'tolerance={tolerance:.3f}; physics={settings["physics"]}; '
           f'GPU memory fraction={args.gpu_memory_fraction} (0=uncapped); '

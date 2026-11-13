@@ -16,6 +16,8 @@
   </asset>
   <worldbody>
     <camera name="overhead" pos="0.22 0 0.65" quat="1 0 0 0" fovy="45"/>
+    <body name="camera_aim" pos="0.25 0.04 0.02"/>
+    <camera name="oblique" pos="0.58 -0.48 0.48" mode="targetbody" target="camera_aim" fovy="45"/>
     <site name="placement_target" type="box" pos="0.22 0.10 0.0002"
           size="0.04 0.04 0.0002" rgba="0.1 0.8 0.3 1"/>
     <light pos="0 0 1.5" dir="0 0 -1" directional="true"/>

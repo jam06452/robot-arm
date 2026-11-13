@@ -971,6 +971,9 @@ def main():
     if args.resume or args.mode == 'evaluate':
         state = torch.load(args.checkpoint, weights_only=True, map_location='cpu')
     saved = state or {}
+    warp_checkpoint = saved.get('backend') == 'mujoco-warp'
+    saved_privileged = saved.get('privileged', (
+        'critic.0.weight' in saved.get('policy', {}) if warp_checkpoint else False))
     quality = args.render_quality
     if quality == 'auto':
         quality = saved.get('render_quality', 'full') if state else 'fast'
@@ -978,11 +981,12 @@ def main():
     if state and size != saved.get('image_size', 64):
         p.error(f'checkpoint was trained at --image-size {saved.get("image_size", 64)}')
     privileged = args.privileged_critic if args.privileged_critic is not None else (
-        saved.get('privileged', False) if state else True)
-    if state and privileged != saved.get('privileged', False):
+        saved_privileged if state else True)
+    if state and privileged != saved_privileged:
         p.error('checkpoint critic layout differs: it was trained '
-                + ('with' if saved.get('privileged', False) else 'without') + ' --privileged-critic')
-    reward = args.reward if args.reward != 'auto' else (saved.get('reward', 'original') if state else 'grasp')
+                + ('with' if saved_privileged else 'without') + ' --privileged-critic')
+    reward = args.reward if args.reward != 'auto' else (
+        saved.get('reward', 'grasp' if warp_checkpoint else 'original') if state else 'grasp')
     tolerance = saved.get('tolerance', args.tol_start) if (state and args.resume) else args.tol_start
     settings = dict(quality=quality, size=size, reward=reward, privileged=privileged, tolerance=tolerance,
                     physics=dict(
