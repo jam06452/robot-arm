@@ -1,0 +1,28 @@
+{
+  "port": "/dev/tty.usbmodemREPLACE_ME",
+  "id": "my_so101",
+  "joint_speed_deg_s": 20,
+  "command_timeout_s": 0.3,
+  "joint_mapping": {
+    "shoulder_pan": {
+      "sign": 1,
+      "offset_deg": 0
+    },
+    "shoulder_lift": {
+      "sign": 1,
+      "offset_deg": 0
+    },
+    "elbow_flex": {
+      "sign": 1,
+      "offset_deg": 0
+    },
+    "wrist_flex": {
+      "sign": 1,
+      "offset_deg": 0
+    },
+    "wrist_roll": {
+      "sign": 1,
+      "offset_deg": 0
+    }
+  }
+}

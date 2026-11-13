@@ -8,80 +8,10 @@ from threading import Thread
 from time import monotonic, sleep
 
 import cv2
-import mujoco
-import mujoco.viewer
 import numpy as np
 
 import main as camera_feed
-
-
-SCENE = Path(__file__).with_name("robotstudio_so101") / "scene.xml"
-ARM_JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex")
-SITE = "gripperframe"
-PITCH_IK_WEIGHT_M = 0.10
-
-
-def gripper_pitch(data, site_id):
-    """World up/down angle of the gripper's forward axis."""
-    forward = data.site_xmat[site_id].reshape(3, 3)[:, 0]
-    return atan2(forward[2], hypot(forward[0], forward[1]))
-
-
-def solve_position_ik(model, sim_data, site_id, joints, target, pitch, roll, *,
-                      position_priority=False, scratch=None):
-    """Return joints and a borrowed scratch pose, overwritten on the next call."""
-    work = mujoco.MjData(model) if scratch is None else scratch
-    candidates = []
-    for weight in ((PITCH_IK_WEIGHT_M, .03, .01, .001) if position_priority
-                   else (PITCH_IK_WEIGHT_M,)):
-        angles, work = _solve_pose_ik(model, sim_data, site_id, joints, target,
-                                     pitch, roll, weight, work)
-        error = np.linalg.norm(work.site_xpos[site_id] - target)
-        tilt_error = abs(gripper_pitch(work, site_id) - pitch)
-        # Snapshot poses: all solves share one MjData, so retaining work here
-        # would make every candidate alias the final solve.
-        candidates.append((error, tilt_error, work.qpos.copy(), angles))
-        if len(candidates) == 1 and error <= .002:
-            return angles, work
-    limit = min(c[0] for c in candidates) + .002
-    best = min((c for c in candidates if c[0] <= limit), key=lambda c: c[1])
-    work.qpos[:] = best[2]
-    mujoco.mj_forward(model, work)
-    return best[3], work
-
-
-def _solve_pose_ik(model, sim_data, site_id, joints, target, pitch, roll, weight, work):
-    """Joint-limited weighted pose IK; retain the best feasible iterate."""
-    work.qpos[:] = sim_data.qpos
-    work.qpos[model.joint("wrist_roll").qposadr[0]] = roll
-    qids = [j.qposadr[0] for j in joints]
-    dofs = [j.dofadr[0] for j in joints]
-    best, best_cost = work.qpos.copy(), float("inf")
-    for _ in range(80):
-        mujoco.mj_forward(model, work)
-        current_pitch = gripper_pitch(work, site_id)
-        error = np.r_[target - work.site_xpos[site_id],
-                      weight * (pitch - current_pitch)]
-        cost = error @ error
-        if cost < best_cost:
-            best, best_cost = work.qpos.copy(), cost
-        if np.linalg.norm(error[:3]) < .0005 and abs(pitch - current_pitch) < .005:
-            break
-        jacp = np.zeros((3, model.nv))
-        jacr = np.zeros((3, model.nv))
-        mujoco.mj_jacSite(model, work, jacp, jacr, site_id)
-        forward = work.site_xmat[site_id].reshape(3, 3)[:, 0]
-        horizontal = max(np.hypot(forward[0], forward[1]), 1e-8)
-        # d(asin(forward.z))/dq, using df/dq = angular_axis cross forward.
-        pitch_jac = weight * (jacr[0, dofs] * forward[1]
-                              - jacr[1, dofs] * forward[0]) / horizontal
-        jac = np.vstack((jacp[:, dofs], pitch_jac))
-        delta = jac.T @ np.linalg.solve(jac @ jac.T + 0.008**2 * np.eye(4), error)
-        for joint, qid, step in zip(joints, qids, np.clip(delta, -0.12, 0.12)):
-            work.qpos[qid] = np.clip(work.qpos[qid] + step, *joint.range)
-    work.qpos[:] = best
-    mujoco.mj_forward(model, work)
-    return work.qpos[qids].copy(), work
+from robot_adapter import RobotAdapter, RobotCommand
 
 
 def fist_closed_fraction(world_hand):
@@ -313,10 +243,10 @@ def advance_gripper(current, target, low, high, dt):
     return float(current + np.clip(target - current, -step, step))
 
 
-def map_displacement(displacement, home):
+def map_displacement(displacement, home, height_gain=POSITION_GAIN):
     """Hand (right, up, away) -> robot (extension, sideways, height)."""
     x, y, z = displacement
-    return np.clip(np.asarray(home) + POSITION_GAIN * np.array([-z, -x, y]),
+    return np.clip(np.asarray(home) + np.array([-z * POSITION_GAIN, -x * POSITION_GAIN, y * height_gain]),
                    LOW_CM, HIGH_CM)
 
 
@@ -448,85 +378,74 @@ def track():
                           draw_landmarks=False, window_name="Hand - relative 3D space")
 
 
-def main(replay=None):
+def main(replay=None, robot: RobotAdapter = None):
+    if robot is None:
+        from so101_adapter import create_robot
+        robot = create_robot()
     playback = Playback(load_recording(replay)) if replay else None
-
-    model = mujoco.MjModel.from_xml_path(str(SCENE))
-    data = mujoco.MjData(model)
-    ik_scratch = mujoco.MjData(model)
-    for name, angle in (("shoulder_lift", -0.7), ("elbow_flex", 0.5)):
-        data.qpos[model.joint(name).qposadr[0]] = angle
-        data.ctrl[model.actuator(name).id] = angle
-    gripper = model.actuator("gripper").id
-    data.ctrl[gripper] = model.actuator_ctrlrange[gripper, 1]
-    mujoco.mj_forward(model, data)
-    site = model.site(SITE).id
-    joints = [model.joint(name) for name in ARM_JOINTS]
-    actuators = [model.actuator(name).id for name in ARM_JOINTS]
-    home = data.site_xpos[site].copy() * 100
-    commanded = home.copy()
-    pitch = gripper_pitch(data, site)
-    home_pitch = pitch
-    roll = float(data.qpos[model.joint("wrist_roll").qposadr[0]])
-    home_roll = roll
-    roll_actuator = model.actuator("wrist_roll").id
+    camera = reader = None
     latest = deque(maxlen=1)
+    try:
+        robot.connect()
+        x, y, z, home_pitch, home_roll = robot.home()
+        home = np.array([x, y, z]) * 100
+        commanded = home.copy()
+        pitch, roll = home_pitch, home_roll
+        gripper = robot.gripper_position() if hasattr(robot, "gripper_position") else 1.0
+        if playback is None:
+            camera = subprocess.Popen(
+                [sys.executable, str(Path(__file__).resolve()), "--track"],
+                stdout=subprocess.PIPE, text=True, bufsize=1)
 
-    with mujoco.viewer.launch_passive(model, data) as viewer:
-        camera = None if playback else subprocess.Popen(
-            [sys.executable, str(Path(__file__).resolve()), "--track"],
-            stdout=subprocess.PIPE, text=True, bufsize=1)
+            def read_camera():
+                for line in camera.stdout:
+                    latest.append(json.loads(line))
 
-        def read_camera():
-            for line in camera.stdout:
-                latest.append(json.loads(line))
-
-        reader = Thread(target=read_camera, daemon=True)
-        if camera is not None:
+            reader = Thread(target=read_camera, daemon=True)
             reader.start()
-        last_step = monotonic()
-        started = last_step
+        started = last_step = monotonic()
         sample = (None, 0, None, None, None)
+        while robot.running() and (camera is None or camera.poll() is None):
+            now = monotonic()
+            dt = now - last_step
+            if latest:
+                sample = latest.pop()
+            if playback:
+                if not playback.samples or now - started > playback.samples[-1][0] + STALE_SECONDS:
+                    break
+                displacement, recorded_time = playback.sample(now - started)
+                sample = (displacement, started + recorded_time, None, None, None)
+            displacement, timestamp, closure, hand_pitch, hand_roll = sample
+            fresh = 0 <= now - timestamp <= STALE_SECONDS
+            if fresh and any(v is not None for v in (displacement, closure, hand_pitch, hand_roll)):
+                if closure is not None:
+                    gripper = advance_gripper(gripper, gripper_target(closure, 0, 1), 0, 1, dt)
+                pitch = advance_orientation(pitch, hand_pitch, home_pitch, (-1.4, 1.4), dt)
+                relative_roll = (None if hand_roll is None else
+                                 hand_roll * getattr(robot, "wrist_roll_direction", 1.0))
+                roll = advance_orientation(roll, relative_roll, home_roll, (-2.0, 2.0), dt)
+                if displacement is not None:
+                    commanded = advance_target(commanded, map_displacement(
+                        displacement, home, getattr(robot, "height_gain", POSITION_GAIN)), dt)
+                robot.send(RobotCommand(tuple(commanded / 100), pitch, roll, gripper, timestamp))
+            # No new commands on tracking loss; backend holds targets/watchdog stops hardware.
+            robot.update(dt)
+            last_step = now
+            sleep(.01)
+    finally:
         try:
-            while viewer.is_running() and (camera is None or camera.poll() is None):
-                now = monotonic()
-                dt = now - last_step
-                if latest:
-                    sample = latest.pop()
-                if playback:
-                    displacement, recorded_time = playback.sample(now - started)
-                    sample = (displacement, started + recorded_time, None, None, None)
-                displacement, timestamp, closure, hand_pitch, hand_roll = sample
-                if closure is not None and 0 <= now - timestamp <= STALE_SECONDS:
-                    low, high = model.actuator_ctrlrange[gripper]
-                    requested = gripper_target(closure, low, high)
-                    data.ctrl[gripper] = advance_gripper(
-                        data.ctrl[gripper], requested, low, high, dt)
-                if (displacement is not None or hand_pitch is not None or hand_roll is not None) and 0 <= now - timestamp <= STALE_SECONDS:
-                    pitch = advance_orientation(pitch, hand_pitch, home_pitch, (-1.4, 1.4), dt)
-                    roll = advance_orientation(roll, hand_roll, home_roll,
-                                               model.actuator_ctrlrange[roll_actuator], dt)
-                    data.ctrl[roll_actuator] = roll
-                    if displacement is not None:
-                        target = map_displacement(displacement, home)
-                        commanded = advance_target(commanded, target, dt)
-                    desired, _ = solve_position_ik(
-                        model, data, site, joints, commanded / 100, pitch, roll,
-                        position_priority=True, scratch=ik_scratch)
-                    for actuator, angle in zip(actuators, desired):
-                        data.ctrl[actuator] = angle
-                # Missing/stale tracking holds the last actuator targets.
-                steps = min(20, max(1, round(dt / model.opt.timestep)))
-                for _ in range(steps):
-                    mujoco.mj_step(model, data)
-                last_step = now
-                viewer.sync()
-                sleep(0.01)
+            robot.close()
         finally:
             if camera is not None:
-                camera.terminate()
-                camera.wait()
-                reader.join()
+                if camera.poll() is None:
+                    camera.terminate()
+                try:
+                    camera.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    camera.kill()
+                    camera.wait()
+                if reader is not None:
+                    reader.join(timeout=3)
                 camera.stdout.close()
 
 
@@ -535,7 +454,13 @@ if __name__ == "__main__":
         track()
     else:
         import argparse
-        parser = argparse.ArgumentParser(description="Control the simulated arm with live or recorded hand motion")
+        parser = argparse.ArgumentParser(description="Control the SO-101 with live or recorded hand motion")
         parser.add_argument("--replay", metavar="FILE", help="play a hand JSONL recording without a camera")
+        parser.add_argument("--adapter", help="custom zero-argument factory as module:factory")
         args = parser.parse_args()
-        main(replay=args.replay)
+        robot = None
+        if args.adapter:
+            from importlib import import_module
+            module, factory = args.adapter.split(":", 1)
+            robot = getattr(import_module(module), factory)()
+        main(replay=args.replay, robot=robot)
