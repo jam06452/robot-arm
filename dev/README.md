@@ -25,5 +25,6 @@ the object, tilt/twist to align the jaws, close your fist, then raise your hand.
 Press `r` in the tracking window to reset the hand reference; this does not reset
 the object. Restart the simulator to restore the object's starting position.
 
-The mesh collision uses MuJoCo's convex hull, as in the training scene; the
-spaces between the tiny table's legs are not separate collision cavities.
+The spool uses three cylindrical colliders matching its two discs and central
+pole. The visual mesh has no collision hull, so the jaws can enter the gap
+between the discs and grasp the pole.
