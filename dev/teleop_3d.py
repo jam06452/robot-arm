@@ -258,10 +258,11 @@ def advance_target(current, desired, dt):
 
 
 class PalmTilt:
-    """Signed wrist-to-knuckle tilt about screen X, relative to neutral."""
+    """Palm elevation relative to neutral, independent of screen-space lean."""
 
     def __init__(self):
         self.neutral = None
+        self.image_axis = None
         self.filtered = None
         self.last_time = None
 
@@ -274,21 +275,37 @@ class PalmTilt:
                              for i in (5, 9, 13, 17)], axis=0)
         wrist = world[0]
         direction -= (wrist.x, wrist.y, wrist.z)
-        # A sideways palm makes this projection ambiguous.
-        if np.hypot(direction[1], direction[2]) < .02:
+        length = np.linalg.norm(direction)
+        if not np.isfinite(direction).all() or length < .02:
             self.tracking_lost()
             return None
-        angle = float(np.arctan2(direction[2], -direction[1]))
+        planar = direction[:2]
+        planar_length = np.linalg.norm(planar)
+        # Near the camera axis the projected heading is mostly noise. Keep
+        # the last reliable heading there, retaining its SIGN when crossing
+        # the camera axis instead of folding pitch back at +/- 90 degrees.
+        if self.image_axis is None:
+            self.image_axis = (planar / planar_length if planar_length > .5 * length
+                               else np.array([0., -1.]))
+        elif planar_length > .5 * length:
+            heading = planar / planar_length
+            if np.dot(heading, self.image_axis) < 0:
+                heading = -heading
+            self.image_axis = heading
+        angle = float(np.arctan2(direction[2], np.dot(planar, self.image_axis)))
         if self.neutral is None:
             self.neutral = angle
         relative = (angle - self.neutral + np.pi) % (2 * np.pi) - np.pi
-        relative = float(np.clip(relative, -1.0, 1.0))
+        relative = float(np.clip(relative, -1.4, 1.4))
         dt = 0 if self.last_time is None else max(0, timestamp - self.last_time)
         if self.filtered is None:
             self.filtered = relative
         else:
-            alpha = 1 - np.exp(-min(dt, .1) / .15)
-            self.filtered += alpha * (relative - self.filtered)
+            # Quiet near rest; reduce lag as the intentional movement grows.
+            error = relative - self.filtered
+            tau = .12 - .08 * min(1.0, abs(error) / radians(20))
+            alpha = 1 - np.exp(-min(dt, .1) / tau)
+            self.filtered += alpha * error
         self.last_time = timestamp
         return self.filtered
 
