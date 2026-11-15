@@ -1,17 +1,21 @@
 from math import hypot, radians, tan
 from pathlib import Path
+import os
+import sys
 from time import monotonic_ns
 
 import cv2
 import mediapipe as mp
+
+from tracking_filter import LandmarkFilter
 
 
 FINGERS = {"thumb": (1, 2, 3, 4), "index": (5, 6, 7, 8),
            "middle": (9, 10, 11, 12), "ring": (13, 14, 15, 16),
            "pinky": (17, 18, 19, 20)}
 
-HORIZONTAL_FOV_DEG = 60.0
-PALM_WIDTH_CM = 8.0
+HORIZONTAL_FOV_DEG = float(os.environ.get("HAND_CAMERA_FOV_DEG", "60"))
+PALM_WIDTH_CM = float(os.environ.get("HAND_PALM_WIDTH_CM", "8"))
 DISTANCE_SCALE = 1.0
 
 
@@ -41,17 +45,32 @@ def open_feed(camera_index=0, on_frame=None, on_key=None,
         base_options=mp.tasks.BaseOptions(model_asset_path=str(weights)),
         running_mode=mp.tasks.vision.RunningMode.VIDEO,
         num_hands=1,
+        min_hand_detection_confidence=0.7,
+        min_hand_presence_confidence=0.7,
+        min_tracking_confidence=0.7,
     )
     camera = cv2.VideoCapture(camera_index, cv2.CAP_AVFOUNDATION)
-    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+    if not camera.isOpened():
+        camera.release()
+        raise RuntimeError(
+            "Cannot open the Mac camera. Enable camera access for your terminal "
+            "in System Settings > Privacy & Security > Camera.")
+    # The built-in MacBook Pro camera advertises a maximum of 30 FPS.
+    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
+    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
+    camera.set(cv2.CAP_PROP_FPS, 30)
+    print(f"Camera {camera_index}: "
+          f"{int(camera.get(cv2.CAP_PROP_FRAME_WIDTH))}x"
+          f"{int(camera.get(cv2.CAP_PROP_FRAME_HEIGHT))} at "
+          f"{camera.get(cv2.CAP_PROP_FPS):g} FPS (AVFoundation)", file=sys.stderr)
+    landmark_filter = LandmarkFilter()
     cv2.namedWindow(window_name)
     try:
         with mp.tasks.vision.HandLandmarker.create_from_options(options) as model:
             while True:
                 ok, frame = camera.read()
                 if not ok:
-                    break
+                    raise RuntimeError("Camera frame capture failed; tracking stopped.")
                 frame = cv2.flip(frame, 1)
                 height, width = frame.shape[:2]
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -59,6 +78,7 @@ def open_feed(camera_index=0, on_frame=None, on_key=None,
                 timestamp_ns = monotonic_ns()
                 result = model.detect_for_video(image, timestamp_ns // 1_000_000)
                 timestamp = timestamp_ns / 1_000_000_000
+                result = landmark_filter.update(result, timestamp)
 
                 for hand, world_hand in zip(result.hand_landmarks if draw_landmarks else [],
                                             result.hand_world_landmarks):
