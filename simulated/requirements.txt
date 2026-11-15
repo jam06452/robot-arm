@@ -1,0 +1,6 @@
+mujoco
+numpy
+opencv-python
+mediapipe
+lerobot[feetech]>=0.7,<0.8
+websockets>=13,<16
