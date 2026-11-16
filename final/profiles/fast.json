@@ -1,0 +1,9 @@
+{
+  "motion_limits": false,
+  "homing_rate": "paced",
+  "homing_lead_deg": 30,
+  "homing_servo_accel": 30,
+  "tracking_lead_deg": 5,
+  "gripper_step_pct": 20,
+  "gripper_speed_pct_s": 600
+}

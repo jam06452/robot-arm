@@ -1,0 +1,15 @@
+{
+  "motion_limits": true,
+  "homing_rate": "paced",
+  "homing_lead_deg": 5,
+  "homing_servo_accel": 15,
+  "tracking_lead_deg": 5,
+  "gripper_step_pct": 8,
+  "gripper_speed_pct_s": 300,
+  "servo_gains": {
+    "shoulder_pan": {"p": 24, "torque_limit": 600},
+    "shoulder_lift": {"p": 24, "torque_limit": 600},
+    "elbow_flex": {"p": 24, "torque_limit": 600},
+    "wrist_flex": {"p": 24, "torque_limit": 600}
+  }
+}
