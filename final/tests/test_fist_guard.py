@@ -1,0 +1,66 @@
+import numpy as np
+from fist_guard import FistGuard
+
+def run(g, steps):
+    out = None
+    for t, closure, disp, pitch, roll in steps:
+        out = g.update(t, closure, (disp, pitch, roll))
+    return out
+
+def test_passthrough_when_open():
+    g = FistGuard()
+    out = run(g, [(i / 30, 0., (1., 2., 3.), .1, .2) for i in range(30)])
+    assert np.allclose(out[0], [1, 2, 3]) and out[1] == .1 and out[2] == .2
+
+def test_fist_does_not_move_arm_and_does_not_jump_afterwards():
+    g = FistGuard(); steps = []
+    for i in range(60):                       # 2 s open hand at rest
+        steps.append((i / 30, 0., (0., 0., 0.), 0., 0.))
+    for i in range(60, 75):                   # fist closes over 0.5 s; landmarks drift
+        k = (i - 59) / 15
+        steps.append((i / 30, k, (3 * k, 2 * k, 4 * k), .5 * k, -.4 * k))
+    for i in range(75, 150):                  # fist held, landmarks stay shifted
+        steps.append((i / 30, 1., (3., 2., 4.), .5, -.4))
+    outs = []
+    for s in steps:
+        outs.append(g.update(s[0], s[1], s[2:]))
+    # While the fist formed and settled the commanded pose never left the pre-fist pose.
+    for o in outs[63:90]:         # frames 60-62 are before the fist is detectable
+        assert np.allclose(o[0], 0, atol=1e-9) and abs(o[2]) < 1e-9   # position and roll held
+    # After settling, no jump: still at pre-fist pose.
+    assert np.allclose(outs[-1][0], 0, atol=1e-9)
+
+def test_hand_can_move_while_gripping():
+    g = FistGuard(); steps = []
+    for i in range(60): steps.append((i / 30, 0., (0., 0., 0.), 0., 0.))
+    for i in range(60, 75):
+        k = (i - 59) / 15; steps.append((i / 30, k, (2 * k, 0., 0.), 0., 0.))
+    for i in range(75, 120): steps.append((i / 30, 1., (2., 0., 0.), 0., 0.))
+    for i in range(120, 150):                 # now move right 5 cm with the fist held
+        steps.append((i / 30, 1., (2. + 5 * (i - 119) / 30, 0., 0.), 0., 0.))
+    out = run(g, steps)
+    assert np.isclose(out[0][0], 5.0, atol=1e-6)
+
+def test_repeated_timestamp_is_ignored_and_none_channels_pass():
+    g = FistGuard()
+    a = g.update(1., 0., ((1., 1., 1.), None, None))
+    b = g.update(1., 0., ((9., 9., 9.), None, None))
+    assert a == b and a[1] is None
+
+
+def test_tilt_is_never_held_or_reanchored():
+    g = FistGuard(); out = None
+    for i in range(60): g.update(i / 30, 0., ((0., 0., 0.), 0., 0.))
+    for i in range(60, 75):
+        k = (i - 59) / 15; out = g.update(i / 30, k, ((0., 0., 0.), .5 * k, 0.))
+    assert abs(out[1] - .5) < 1e-9            # followed the hand during the fist
+    for i in range(75, 140): out = g.update(i / 30, 1., ((0., 0., 0.), .5, 0.))
+    assert abs(out[1] - .5) < 1e-9            # and was not re-anchored away afterwards
+
+def test_slow_closure_drift_from_hand_rotation_does_not_freeze():
+    g = FistGuard()
+    for i in range(120):                       # closure drifts 0.22 -> 0.42 over 0.6 s, as in real data
+        k = min(1., i / 18)
+        out = g.update(i / 30, .22 + .2 * k, ((1. * k, 0., 0.), 0.3 * k, 0.))
+        assert not g.frozen
+    assert abs(out[1] - .3) < 1e-9 and abs(out[0][0] - 1.) < 1e-9
