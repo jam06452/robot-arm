@@ -1,25 +1,167 @@
-# Final runtime
+# Physical arm runtime
 
-This folder contains camera hand tracking, the robot adapter interface, the
-SO-101 hardware driver, its kinematic model and camera weights.
-The teleoperation controller and simulator are in `dev/`.
+This folder contains the hand tracking controller and SO-101 physical arm driver.
+This folder is the hardware-ready runtime. The matching simulator runtime is in
+`simulated/`; both use the same hand tracking controller and robot adapter API.
+
+To connect this machine or a Raspberry Pi to Relay, install the requirements and
+run the lightweight JSON WebSocket client:
+
+```sh
+python3 -m pip install -r final/requirements.txt
+export RELAY_URL=wss://your-relay-host/controller
+export RELAY_ARM_ID=so101-pi-01
+export RELAY_TOKEN='the matching per-arm bearer token'
+python3 final/relay_controller.py
+```
+
+Relay must have `CONTROLLER_CREDENTIALS` configured with the same arm ID and
+token. The client reconnects automatically, reports online telemetry, and logs
+commands. It reports commands as failed until you wire a safety-checked handler
+to the adapter; it deliberately does not move the arm by default.
+
+When Relay sends telemetry to the controller, the client validates and prints it
+as formatted JSON; `mode` is not part of the schema:
+
+```json
+{
+  "type": "telemetry",
+  "arm_id": "so101-pi-01",
+  "timestamp": "2026-11-16T12:00:00Z",
+  "status": "idle",
+  "task_id": null,
+  "active_command_id": null,
+  "position_m": [0.25, 0.10, 0.18],
+  "joints_rad": [0.0, -0.4, 0.8, -0.3, 0.1],
+  "gripper": 0.8
+}
+```
+
+`position_m`, `joints_rad`, `gripper`, `task_id`, and `active_command_id` may
+be omitted when unavailable; `arm_id`, `timestamp`, and `status` are required.
 
 From the repository root:
 
 ```sh
 python3 -m pip install -r final/requirements.txt
-python3 final/main.py  # camera hand tracking only
-PYTHONPATH=final mjpython dev/teleop_3d.py --adapter mujoco_adapter:create_robot
+PYTHONPATH=final python3 final/teleop_3d.py
 ```
 
 For hardware, copy `final/so101.example.json` to `final/so101.local.json`, set
 its port and calibration ID, and verify joint mapping against the arm. Then:
 
 ```sh
-SO101_CONFIG=final/so101.local.json PYTHONPATH=final python3 dev/teleop_3d.py
+SO101_CONFIG=final/so101.local.json PYTHONPATH=final python3 final/teleop_3d.py
 ```
 
 Hardware requires prior LeRobot motor setup and calibration. Physical alignment
 has not been tested. The example joint mapping is unverified. On tracking loss,
 servos hold the last target; disconnect disables torque. No device watchdog or
 collision avoidance is provided.
+
+Tracking uses macOS AVFoundation and camera index 0 (the built-in camera on a
+MacBook with no other cameras attached). It requests 1080p at 30 FPS, the maximum advertised rate verified on this
+MacBook Pro camera. It prints the negotiated capture mode to stderr
+(actual capture depends on the camera),
+uses 0.7 detection/presence/tracking thresholds, and filters both image and
+world landmarks before preview or control. A three-frame median rejects isolated
+spikes; adaptive smoothing reduces stationary jitter while responding faster to
+motion. This adds some latency. Missing detections clear the filter rather than
+sending old landmarks as fresh measurements.
+
+Metric depth is still a monocular estimate. Set your measured index-to-pinky
+knuckle width and the camera's horizontal field of view for the active capture
+mode, for example:
+
+```sh
+HAND_PALM_WIDTH_CM=8.2 HAND_CAMERA_FOV_DEG=60 python3 final/main.py
+```
+
+The same environment variables apply to `dev/teleop_3d.py`. Incorrect camera FOV
+or palm width causes systematic scale errors that smoothing cannot fix. Use good,
+even lighting and keep the whole hand visible; occluded fingers and edge-on palms
+remain unreliable. Precision absolute 3D positioning requires calibrated depth
+or multiple cameras. Live camera and hardware accuracy must be evaluated locally.
+
+For the MacBook camera, disable Center Stage and Portrait effects in macOS
+while tracking: changing crops and background effects can disrupt landmark and
+depth measurements. The default 60° FOV is an estimate, not a calibration of
+your MacBook camera. A higher resolution does not provide measured depth.
+
+To distinguish camera hardware mode limits from OpenCV negotiation issues on
+macOS, list the native AVFoundation formats:
+
+```sh
+swift dev/tools/camera_modes.swift
+```
+
+This reports advertised modes, not measured tracking throughput.
+
+## Motion limits and servo tuning
+
+Fast moves put large moments through the printed shoulder/elbow brackets, so the
+adapter drives the joints through a velocity- and acceleration-limited trajectory
+(`SO101Adapter._smooth`), however noisy or sudden the hand input is. Defaults
+(deg/s, deg/s²) are gentlest on shoulder_lift and elbow_flex, which carry the arm:
+`shoulder_lift`/`elbow_flex` 60 / 80, `shoulder_pan`/`wrist_flex` 90 / 150,
+`wrist_roll` 90 / 200. Accelerations set the force on the structure, so they stay low
+while speeds are generous. A bounded software integrator removes servo stiction error. Override in the config with `max_joint_speed_deg_s` and
+`max_joint_accel_deg_s2` (per joint). Homing uses `homing_rate: "paced"` at
+`joint_speed_deg_s`.
+
+LeRobot resets servo P to 16 on connect (2-4° steady-state error). `servo_gains`
+in the config re-applies `p/i/d` after connect. P=64 measured best on the bench
+(`tools/tune_servos.py`) but is NOT used by default: keep P at 24 or lower, and
+`tracking_lead_deg` at 5, until the arm structure has been inspected. Inspect the
+printed parts for cracks before every session.
+
+`tools/tracking_test.py` and `tools/check_pose.py` exercise the real arm; run
+them with a hand on the power switch.
+
+Set `"motion_limits": false` in the config to disable the speed/acceleration limits
+(`so101.local.json` does). The arm then moves as fast as the servos and the per-cycle
+`tracking_lead_deg` allow, and fast moves load the printed structure heavily.
+
+`homing_lead_deg` (default `tracking_lead_deg`, max 360) is the per-cycle goal distance for
+homing and saved-pose moves; 360 with `homing_rate: servo` sends the goal straight to the
+target so the servos move at full speed. Tracking still uses `tracking_lead_deg`.
+
+The gripper moves with the arm on homing: `home_gripper_pct` (0 closed to 100 open, saved by
+`--save-home`) is used at home and the optional `tracking_start_gripper_pct` at the tracking
+start pose. A gripper that stops short (on an object) never fails the move.
+
+`homing_servo_accel` (1-254, servo default 254) caps the servos' own acceleration only during
+homing/saved-pose moves, so unlimited goals don't spike the supply current. If servos drop off
+the bus mid-move (`Operation timed out`), lower it or check power/cabling.
+
+## Watchdog
+
+While connected the adapter reads each servo's voltage, torque state and error flags about ten
+times a second (tracking and homing moves). It stops with a specific message if a servo resets
+(`lost torque`), reports an error flag, the supply falls below `min_voltage_v` (default 4.5 V; 4.2 in the configs, since the STS3215 trips its own undervoltage cutoff at 4.0 V),
+or the bus stops answering. `Lowest supply voltage seen this session` is printed on exit, which
+helps trace power dips. Set `"watchdog": false` to disable.
+
+`servo_gains.<joint>.torque_limit` (0-1000, servo default 1000) caps peak servo current. It is 750 on the arm joints to limit supply sag; remove it if the arm lacks strength.
+
+On a fault the adapter degrades gracefully: as the supply drops toward `min_voltage_v` it scales
+each command's reach down (`load_scale`, from 0.5 V above the limit), and on a low voltage or
+arm-joint error flag it retreats slowly to the saved home pose before stopping, so torque isn't
+cut with the arm raised. If a servo already reset or the bus dropped there is nothing to command,
+so it stops immediately.
+
+`pitch_direction` (-1 or 1) and `pitch_gain` (0.2-3) in the config flip or scale how hand tilt drives the gripper pitch (wrist flex). The wrist moves about 2.2 deg per deg of pitch while holding position, and pitch collapses near the wrist's +/-95 deg range.
+
+Hand tilt now measures the elevation of the palm's long axis in the image plane (fingers up +90 deg, sideways 0, down -90, relative to the neutral pose set on the first frame or with `r`), instead of the noisy world-landmark depth axis. Fingers up raises the gripper. Use `pitch_direction` / `pitch_gain` to flip or scale it.
+
+`tilt_wrist_only` (default true): hand tilt moves only the wrist_flex joint; pan/lift/elbow follow the position as if untilted. The tip swings about the wrist pivot instead of the whole arm moving to hold it. Set false to hold the tip position while tilting.
+
+## Profiles
+
+`SO101_PROFILE=safe` or `fast` overlays `profiles/<name>.json` on top of your config (nested
+settings such as `servo_gains` merge per joint). `safe` turns the speed/acceleration limits on and
+lowers gains, torque and gripper speed; `fast` is the unrestricted tracking setup. Example:
+
+```sh
+SO101_PROFILE=safe SO101_CONFIG=final/so101.local.json PYTHONPATH=final python3 final/teleop_3d.py
+```
