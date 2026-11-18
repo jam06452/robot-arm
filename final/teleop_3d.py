@@ -13,7 +13,7 @@ import numpy as np
 
 import main as camera_feed
 from robot_adapter import RobotAdapter, RobotCommand
-from fist_guard import FistGuard
+from fist_guard import FistGuard, TiltGate
 from session_log import NullLog, SessionLog
 
 
@@ -464,6 +464,7 @@ def main(replay=None, robot: RobotAdapter = None, record=True):
     camera = reader = None
     latest = deque(maxlen=1)
     fist_guard = FistGuard()
+    tilt_gate = TiltGate()
     try:
         robot.connect()
         x, y, z, home_pitch, home_roll = robot.home()
@@ -505,6 +506,8 @@ def main(replay=None, robot: RobotAdapter = None, record=True):
                     timestamp, closure, (displacement, hand_pitch, hand_roll))
                 if displacement is not None:
                     displacement = tuple(displacement)
+                # In a fist the landmark geometry is invalid, so hold the pre-fist tilt.
+                hand_pitch = tilt_gate.update(timestamp, closure, hand_pitch)
             if fresh and any(v is not None for v in (displacement, closure, hand_pitch, hand_roll)):
                 ramp_dt = None if getattr(robot, 'direct_targets', False) else dt
                 if closure is not None:

@@ -64,3 +64,37 @@ def test_slow_closure_drift_from_hand_rotation_does_not_freeze():
         out = g.update(i / 30, .22 + .2 * k, ((1. * k, 0., 0.), 0.3 * k, 0.))
         assert not g.frozen
     assert abs(out[1] - .3) < 1e-9 and abs(out[0][0] - 1.) < 1e-9
+
+
+def test_tilt_gate_on_a_real_recording():
+    """Real session: every fist flipped the tilt to about -80 deg (the clamp)."""
+    import json
+    from pathlib import Path
+    from fist_guard import TiltGate
+    rows = json.loads((Path(__file__).parent / 'data' / 'fist_session_rows.json').read_text())
+    gate = TiltGate(); raw_bad = gated_bad = fists = 0
+    for r in rows:
+        disp, ts, closure, tilt, roll = r['row']
+        if tilt is None or closure is None:
+            continue
+        out = gate.update(ts, closure, tilt)
+        if closure > .4:                                   # clearly a fist
+            fists += 1
+            raw_bad += tilt < -.8                          # raw tilt was corrupted (< -46 deg)
+            gated_bad += out < -.8
+        else:
+            pass
+    assert fists > 50 and raw_bad > .6 * fists             # the problem is in the data
+    assert gated_bad == 0                                  # and the gate removes it
+
+def test_tilt_gate_is_transparent_for_an_open_hand_and_releases():
+    from fist_guard import TiltGate
+    g = TiltGate()
+    for i in range(60):
+        assert g.update(i / 30, .05, .2 + .001 * i) == .2 + .001 * i
+    for i in range(60, 90):                                 # fist: geometry flips to -80
+        assert abs(g.update(i / 30, .8, -1.4) - .2) < .06
+    out = None
+    for i in range(90, 120):                                # open again
+        out = g.update(i / 30, .04, .25)
+    assert out == .25

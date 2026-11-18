@@ -61,3 +61,46 @@ class FistGuard:
             self.history.popleft()
         self.last_t, self.last_out = t, tuple(out)
         return self.last_out
+
+
+class TiltGate:
+    """Hold the wrist tilt while the hand is a fist.
+
+    In a fist the hand-landmark geometry is invalid (measured on real recordings: the
+    wrist-to-knuckle vector flips from pointing up to -60..-70 deg and stays there), and the
+    corruption begins about 0.3 s before the closure value rises. So tilt is frozen at its
+    value from `lookback_s` before the fist was detected and released only once the hand is
+    open again. No offset is carried over: tilt resumes from the live reading.
+    """
+
+    def __init__(self, enter=.15, leave=.07, leave_for_s=.15, lookback_s=.5):
+        self.enter, self.leave = enter, leave
+        self.leave_for_s, self.lookback_s = leave_for_s, lookback_s
+        self.history = deque()           # (t, raw tilt) while the hand is open
+        self.closed = False
+        self.hold = None
+        self.below_since = None
+
+    def update(self, t, closure, tilt):
+        if closure is None:
+            return tilt if not self.closed else self.hold
+        if not self.closed:
+            if closure > self.enter and self.history:
+                past = [v for ts, v in self.history if ts <= t - self.lookback_s]
+                self.hold = past[-1] if past else self.history[0][1]
+                self.closed, self.below_since = True, None
+            else:
+                if tilt is not None:
+                    self.history.append((t, float(tilt)))
+                while self.history and t - self.history[0][0] > 2.:
+                    self.history.popleft()
+                return tilt
+        # closed: wait for a clearly open hand before trusting the geometry again
+        if closure < self.leave:
+            self.below_since = t if self.below_since is None else self.below_since
+            if t - self.below_since >= self.leave_for_s:
+                self.closed, self.history = False, deque()
+                return tilt
+        else:
+            self.below_since = None
+        return self.hold
