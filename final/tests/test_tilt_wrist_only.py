@@ -32,3 +32,39 @@ def test_old_behaviour_still_available():
     base, _ = run(False, 0.)
     tilted, _ = run(False, .4)
     assert abs(tilted.measured[1] - base.measured[1]) > 3          # arm compensates to hold the tip
+
+
+def run_direct(position_shift, rel_pitch):
+    so101_adapter.sleep = lambda s: None
+    t = [0.]
+    def clock():
+        t[0] += .002
+        return t[0]
+    c = config(); c['tilt_mode'] = 'direct'
+    a = SO101Adapter(c, transport=StictionServo(band=0.), clock=clock)
+    a.connect()
+    x, y, z, p0, r = a.home()
+    for _ in range(300):
+        t[0] += .01
+        a.send(RobotCommand((x + position_shift[0], y + position_shift[1], z + position_shift[2]),
+                            p0 + rel_pitch, r, .5, t[0]))
+    a._read()
+    return a
+
+def test_direct_mode_arm_position_never_moves_the_wrist():
+    base = run_direct((0, 0, 0), 0.)
+    moved = run_direct((.06, 0, .05), 0.)                  # reach out and up, no tilt
+    assert abs(moved.measured[3] - base.measured[3]) < .5   # wrist untouched by position
+    assert np.linalg.norm(moved.measured[:3] - base.measured[:3]) > 5   # the arm did move
+    assert np.linalg.norm(moved.data.site_xpos[moved.site] - (base.data.site_xpos[base.site] + [.06, 0, .05])) < .005
+
+def test_direct_mode_tilt_moves_only_the_wrist_and_scales_with_the_tilt():
+    base = run_direct((0, 0, 0), 0.)
+    up = run_direct((0, 0, 0), .3)
+    down = run_direct((0, 0, 0), -.3)
+    for i in (0, 1, 2):
+        assert abs(up.measured[i] - base.measured[i]) < .5     # arm did not reach to compensate
+        assert abs(down.measured[i] - base.measured[i]) < .5
+    d_up, d_down = up.measured[3] - base.measured[3], down.measured[3] - base.measured[3]
+    assert d_up * d_down < 0 and abs(d_up) > 10             # opposite directions
+    assert abs(abs(d_up) - np.degrees(.3)) < 3              # ~1 deg of wrist per deg of tilt

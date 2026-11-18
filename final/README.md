@@ -154,7 +154,7 @@ so it stops immediately.
 
 Hand tilt now measures the elevation of the palm's long axis in the image plane (fingers up +90 deg, sideways 0, down -90, relative to the neutral pose set on the first frame or with `r`), instead of the noisy world-landmark depth axis. Fingers up raises the gripper. Use `pitch_direction` / `pitch_gain` to flip or scale it.
 
-`tilt_wrist_only` (default true): hand tilt moves only the wrist_flex joint; pan/lift/elbow follow the position as if untilted. The tip swings about the wrist pivot instead of the whole arm moving to hold it. Set false to hold the tip position while tilting.
+`tilt_mode` (default `direct`): how hand tilt drives the wrist. `direct`: pan/lift/elbow place the tip with the wrist at its neutral angle, and the wrist follows hand tilt alone, so arm position never moves the wrist and tilting never makes the arm reach. `overlay`: IK keeps the gripper level as the arm moves and tilt is added on top (the wrist then moves with arm position too). `hold_tip`: the arm compensates to keep the tip still while pitching. (`tilt_wrist_only` true/false is the old spelling of overlay/hold_tip.)
 
 ## Profiles
 

@@ -68,3 +68,32 @@ def _solve_pose_ik(model, sim_data, site_id, joints, target, pitch, roll, weight
     return work.qpos[qids].copy(), work
 
 
+
+
+def solve_point_ik(model, sim_data, site_id, joints, target, *, scratch=None, fixed=None):
+    """Joint-limited damped least-squares IK for a point only (no orientation term).
+
+    `fixed` maps qpos indices to values held during the solve (e.g. the wrist at its neutral
+    angle). Returns the angles of `joints`."""
+    work = mujoco.MjData(model) if scratch is None else scratch
+    work.qpos[:] = sim_data.qpos
+    for index, value in (fixed or {}).items():
+        work.qpos[index] = value
+    qids = [j.qposadr[0] for j in joints]
+    dofs = [j.dofadr[0] for j in joints]
+    best, best_error = work.qpos[qids].copy(), float("inf")
+    for _ in range(80):
+        mujoco.mj_forward(model, work)
+        error = target - work.site_xpos[site_id]
+        norm = float(np.linalg.norm(error))
+        if norm < best_error:
+            best, best_error = work.qpos[qids].copy(), norm
+        if norm < .0005:
+            break
+        jacp = np.zeros((3, model.nv))
+        mujoco.mj_jacSite(model, work, jacp, None, site_id)
+        jac = jacp[:, dofs]
+        delta = jac.T @ np.linalg.solve(jac @ jac.T + 0.008**2 * np.eye(3), error)
+        for joint, qid, step in zip(joints, qids, np.clip(delta, -0.12, 0.12)):
+            work.qpos[qid] = np.clip(work.qpos[qid] + step, *joint.range)
+    return best

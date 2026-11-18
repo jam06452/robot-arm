@@ -152,7 +152,8 @@ def simulate_arm(records, config, wrist_index=3):
     clock_now = [0.]
     adapter = so101_adapter.SO101Adapter(cfg, transport=Ideal(), clock=lambda: clock_now[0])
     adapter.connect()
-    adapter.pitch_ref = first.get('pitch_ref') or adapter.home()[3]
+    home_pitch = adapter.home()[3]            # captures the neutral wrist angle, like teleop does
+    adapter.pitch_ref = first.get('pitch_ref') or home_pitch
     ts, out = [], []
     for r in records:
         if r['k'] != 'cmd':

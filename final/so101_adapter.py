@@ -8,7 +8,7 @@ from tempfile import NamedTemporaryFile
 
 import numpy as np
 import mujoco
-from so101_kinematics import gripper_pitch, solve_position_ik
+from so101_kinematics import gripper_pitch, solve_point_ik, solve_position_ik
 
 JOINTS = ('shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll')
 MAX_RELATIVE_TARGET = 2.0
@@ -43,8 +43,15 @@ class SO101Adapter:
         self.pitch_gain = float(config.get('pitch_gain', 1.))
         # Tilt only the tip: lift/elbow/pan follow the position as if there were no tilt and
         # the wrist alone adds the tilt, instead of the whole arm moving to keep the tip put.
-        self.tilt_wrist_only = bool(config.get('tilt_wrist_only', True))
-        self.pitch_ref = None
+        # tilt_mode: 'direct'   - pan/lift/elbow place the tip with the wrist at its neutral angle;
+        #                         the wrist follows hand tilt alone (arm position never moves it);
+        #            'overlay'  - IK keeps the gripper level, tilt is added on the wrist;
+        #            'hold_tip' - IK holds the tip position while pitching (arm compensates).
+        legacy = {True: 'overlay', False: 'hold_tip'}.get(config.get('tilt_wrist_only'))
+        self.tilt_mode = config.get('tilt_mode', legacy or 'direct')
+        if self.tilt_mode not in ('direct', 'overlay', 'hold_tip'):
+            raise ValueError('tilt_mode must be direct, overlay or hold_tip')
+        self.pitch_ref = self.wrist_ref = None
         if self.pitch_direction not in (-1., 1.) or not .2 <= self.pitch_gain <= 3.:
             raise ValueError('pitch_direction must be -1 or 1 and pitch_gain between 0.2 and 3')
         self.speed = float(config.get('joint_speed_deg_s', 20))
@@ -427,6 +434,7 @@ class SO101Adapter:
         self._read()
         pitch = gripper_pitch(self.data, self.site)
         self.pitch_ref = float(pitch)
+        self.wrist_ref = float(self.data.qpos[self.qids[3]])
         return (*map(float, self.data.site_xpos[self.site]),
                 pitch, float(self.data.qpos[self.qids[-1]]))
 
@@ -457,16 +465,33 @@ class SO101Adapter:
         roll = float(np.clip(command.roll_rad, *self.joints[-1].range))
         tilt = 0.
         pitch = command.pitch_rad
-        if self.tilt_wrist_only and self.pitch_ref is not None:
-            tilt, pitch = pitch - self.pitch_ref, self.pitch_ref
-        angles, solved = solve_position_ik(self.model, self.data, self.site, self.joints[:4],
-            np.array(command.position_m), pitch, roll,
-            position_priority=True, scratch=self.scratch)
-        if tilt:
-            angles = np.array(angles, float)
+        if self.tilt_mode == 'direct' and self.pitch_ref is not None and self.wrist_ref is not None:
+            tilt = pitch - self.pitch_ref
+            # Place the TIP with pan/lift/elbow while the wrist sits at its neutral angle, so
+            # position is exact at zero tilt; tilt then rotates the wrist alone.
+            arm = solve_point_ik(self.model, self.data, self.site, self.joints[:3],
+                                 np.array(command.position_m), scratch=self.scratch,
+                                 fixed={self.qids[3]: self.wrist_ref, self.qids[4]: roll})
+            angles = np.r_[arm, self.wrist_ref]
             slope = self._wrist_per_pitch(angles, roll)
             if abs(slope) > .2:
-                angles[3] = np.clip(angles[3] + tilt / slope, *self.joints[3].range)
+                angles[3] = np.clip(self.wrist_ref + tilt / slope, *self.joints[3].range)
+            solved = self.scratch                      # for the trace line below
+            solved.qpos[:] = self.data.qpos
+            solved.qpos[self.qids[:4]] = angles
+            solved.qpos[self.qids[4]] = roll
+            mujoco.mj_forward(self.model, solved)
+        else:
+            if self.tilt_mode == 'overlay' and self.pitch_ref is not None:
+                tilt, pitch = pitch - self.pitch_ref, self.pitch_ref
+            angles, solved = solve_position_ik(self.model, self.data, self.site, self.joints[:4],
+                np.array(command.position_m), pitch, roll,
+                position_priority=True, scratch=self.scratch)
+            if tilt:
+                angles = np.array(angles, float)
+                slope = self._wrist_per_pitch(angles, roll)
+                if abs(slope) > .2:
+                    angles[3] = np.clip(angles[3] + tilt / slope, *self.joints[3].range)
         target = (np.rad2deg(np.r_[angles, roll]) - self.offset) / self.sign
         target = np.clip(target, *self.feedback_limits.T)
         stale = now - self.last_send > self.timeout
