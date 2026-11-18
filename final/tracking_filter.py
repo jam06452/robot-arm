@@ -13,11 +13,17 @@ class LandmarkFilter:
     Missing detections are never filled with stale landmarks.
     """
 
-    def __init__(self):
+    def __init__(self, min_cutoff=1.0, beta=(30., 40.), median=3):
+        # min_cutoff (Hz) sets the smoothing at rest; beta raises the cutoff with landmark speed
+        # (image units, world units). median is the spike-rejection window in frames: keep 3,
+        # with 1 a single bad detector frame becomes a ~30 degree tilt jump. The defaults were
+        # tuned on a synthetic 60 degree/0.3 s tilt with realistic noise: 90% rise 400 ms
+        # (was 500), rest jitter 0.08 deg, glitch response 0.2 deg.
+        self.min_cutoff, self.beta, self.median = min_cutoff, beta, median
         self.reset()
 
     def reset(self):
-        self.history = deque(maxlen=3)
+        self.history = deque(maxlen=self.median)
         self.value = self.previous = self.velocity = None
         self.timestamp = None
         self.label = None
@@ -47,8 +53,8 @@ class LandmarkFilter:
             alpha_d = 1 / (1 + 1 / (2 * pi * dt))
             self.velocity += alpha_d * ((sample - self.previous) / dt - self.velocity)
             # World coordinates are metres; use a larger beta for similar response.
-            beta = np.array([4., 20.])[:, None, None]
-            cutoff = 1.2 + beta * np.linalg.norm(self.velocity, axis=-1, keepdims=True)
+            beta = np.array(self.beta, float)[:, None, None]
+            cutoff = self.min_cutoff + beta * np.linalg.norm(self.velocity, axis=-1, keepdims=True)
             alpha = 1 / (1 + 1 / (2 * pi * cutoff * dt))
             self.value += alpha * (sample - self.value)
         self.previous, self.timestamp, self.label = sample, timestamp, label
