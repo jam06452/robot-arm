@@ -69,34 +69,49 @@ class TiltGate:
     In a fist the hand-landmark geometry is invalid (measured on real recordings: the
     wrist-to-knuckle vector flips from pointing up to -60..-70 deg and stays there), and the
     corruption begins about 0.3 s before the closure value rises. So tilt is frozen at its
-    value from `lookback_s` before the fist was detected and released only once the hand is
-    open again. No offset is carried over: tilt resumes from the live reading.
+    value from `lookback_s` before the fist was detected. A fist is a clear closure
+    (> `enter`) or a rapid rise; a sustained half-curled hand is NOT one, since a deliberate
+    tilt with relaxed fingers reads 0.1-0.25 closure for seconds. After a real fist (peak
+    closure > `real_fist`) tilt resumes only once the hand is clearly open (< `leave`);
+    after a weak trigger it resumes below `leave_weak`. No offset is carried over.
     """
 
-    def __init__(self, enter=.15, leave=.07, leave_for_s=.15, lookback_s=.5):
-        self.enter, self.leave = enter, leave
+    def __init__(self, enter=.30, rise=.10, rise_window_s=.15, rise_min=.15, leave=.07,
+                 leave_weak=.15, real_fist=.5, leave_for_s=.15, lookback_s=.5):
+        self.enter, self.rise, self.rise_window_s, self.rise_min = enter, rise, rise_window_s, rise_min
+        self.leave, self.leave_weak, self.real_fist = leave, leave_weak, real_fist
         self.leave_for_s, self.lookback_s = leave_for_s, lookback_s
         self.history = deque()           # (t, raw tilt) while the hand is open
+        self.closures = deque()          # (t, closure) for the rise detector
         self.closed = False
         self.hold = None
+        self.peak = 0.
         self.below_since = None
+
+    def _rising(self, t, closure):
+        self.closures.append((t, closure))
+        while self.closures and t - self.closures[0][0] > self.rise_window_s:
+            self.closures.popleft()
+        return closure > self.rise_min and closure - min(c for _, c in self.closures) > self.rise
 
     def update(self, t, closure, tilt):
         if closure is None:
             return tilt if not self.closed else self.hold
+        rising = self._rising(t, closure)
         if not self.closed:
-            if closure > self.enter and self.history:
+            if (closure > self.enter or rising) and self.history:
                 past = [v for ts, v in self.history if ts <= t - self.lookback_s]
                 self.hold = past[-1] if past else self.history[0][1]
-                self.closed, self.below_since = True, None
+                self.closed, self.below_since, self.peak = True, None, closure
             else:
                 if tilt is not None:
                     self.history.append((t, float(tilt)))
                 while self.history and t - self.history[0][0] > 2.:
                     self.history.popleft()
                 return tilt
-        # closed: wait for a clearly open hand before trusting the geometry again
-        if closure < self.leave:
+        self.peak = max(self.peak, closure)
+        threshold = self.leave if self.peak > self.real_fist else self.leave_weak
+        if closure < threshold:
             self.below_since = t if self.below_since is None else self.below_since
             if t - self.below_since >= self.leave_for_s:
                 self.closed, self.history = False, deque()

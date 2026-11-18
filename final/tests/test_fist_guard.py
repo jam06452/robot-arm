@@ -98,3 +98,25 @@ def test_tilt_gate_is_transparent_for_an_open_hand_and_releases():
     for i in range(90, 120):                                # open again
         out = g.update(i / 30, .04, .25)
     assert out == .25
+
+
+def test_tilt_gate_lets_deliberate_tilt_through_on_a_second_recording():
+    """Tilting down with relaxed (closure .05-.3) or open fingers must not be held like a fist."""
+    import json
+    from pathlib import Path
+    import numpy as np
+    from fist_guard import TiltGate
+    rows = json.loads((Path(__file__).parent / 'data' / 'tilt_session_rows.json').read_text())
+    gate = TiltGate(); relaxed, opened, fist = [], [], []
+    for r in rows:
+        disp, ts, closure, tilt, roll = r['row']
+        if tilt is None or closure is None:
+            continue
+        out = gate.update(ts, closure, tilt)
+        if tilt < -.7 and .05 < closure < .3: relaxed.append((tilt, out))
+        elif tilt < -.7 and closure < .05: opened.append((tilt, out))
+        elif closure > .5: fist.append(out)
+    assert len(relaxed) > 50 and len(opened) > 15
+    assert np.mean([o for _, o in relaxed]) < -.9          # about -63 deg of the raw -77
+    assert np.mean([o for _, o in opened]) < -1.1          # about -72 deg of the raw -78
+    assert all(abs(o) < .3 for o in fist)                  # real fists are still held
