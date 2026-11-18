@@ -3,7 +3,13 @@
   "homing_rate": "paced",
   "homing_lead_deg": 30,
   "homing_servo_accel": 30,
-  "tracking_lead_deg": 5,
+  "tracking_lead_deg": {
+    "shoulder_pan": 5,
+    "shoulder_lift": 5,
+    "elbow_flex": 5,
+    "wrist_flex": 30,
+    "wrist_roll": 30
+  },
   "gripper_step_pct": 20,
   "gripper_speed_pct_s": 600
 }

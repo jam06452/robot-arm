@@ -58,9 +58,19 @@ class SO101Adapter:
         self.homing_rate = config.get('homing_rate', 'paced')
         if self.homing_rate not in ('paced', 'servo'):
             raise ValueError('homing_rate must be paced or servo')
-        self.tracking_lead = float(config.get('tracking_lead_deg', MAX_RELATIVE_TARGET))
-        if not 0 < self.tracking_lead <= 10:
-            raise ValueError('tracking_lead_deg must be greater than zero and at most 10')
+        # How far each joint's goal may run ahead of its measured angle per cycle; this is the
+        # tracking speed limit. A number applies to every joint; a dict sets joints separately.
+        # The structural joints stay small (a shoulder cracked from fast moves), the wrist
+        # carries only the gripper so it can be much larger.
+        lead = config.get('tracking_lead_deg', MAX_RELATIVE_TARGET)
+        if not isinstance(lead, dict):
+            lead = dict.fromkeys(JOINTS, lead)
+        self.lead_vec = np.array([float(lead.get(n, MAX_RELATIVE_TARGET)) for n in JOINTS])
+        caps = np.array([10., 10., 10., 60., 60.])
+        if not np.all((self.lead_vec > 0) & (self.lead_vec <= caps)):
+            raise ValueError('tracking_lead_deg must be > 0 and at most 10 for pan/lift/elbow, '
+                             '60 for the wrist joints')
+        self.tracking_lead = float(self.lead_vec.max())
         # Gripper moves are % of travel per control cycle; it carries no arm load,
         # so it is allowed to move much faster than the structural joints.
         self.gripper_step = float(config.get('gripper_step_pct', 20))
@@ -69,7 +79,7 @@ class SO101Adapter:
             raise ValueError('Invalid gripper step or speed')
         # Goal distance allowed per cycle while homing / moving to saved poses.
         # 360 means the goal goes straight to the target at full servo speed.
-        self.homing_lead = float(config.get('homing_lead_deg', self.tracking_lead))
+        self.homing_lead = float(config.get('homing_lead_deg', float(self.lead_vec[:3].max())))
         if not 0 < self.homing_lead <= 360:
             raise ValueError('homing_lead_deg must be greater than zero and at most 360')
         self.timeout = float(config.get('command_timeout_s', .3))
@@ -328,7 +338,7 @@ class SO101Adapter:
         # while hand tracking also sends the gripper (in percentage points).
         if self.robot is not None and hasattr(self.robot, 'config'):
             self.robot.config.max_relative_target = (
-                {**dict.fromkeys(JOINTS, self.tracking_lead), 'gripper': self.gripper_step}
+                {**dict(zip(JOINTS, map(float, self.lead_vec))), 'gripper': self.gripper_step}
                 if enabled else MAX_RELATIVE_TARGET)
 
     def _move_to_pose(self, goal, label, lead, grip_goal=None):
@@ -509,7 +519,7 @@ class SO101Adapter:
         ff = self._gravity_ff()
         target = np.clip(traj + self.bias + ff, *self.feedback_limits.T)
         if self.direct_targets:
-            reach = self.tracking_lead * self.load_scale
+            reach = self.lead_vec * self.load_scale
             delta = np.clip(target - self.measured, -reach, reach)
             target = self.measured + delta
             grip = self.grip + float(np.clip(command.gripper * 100 - self.grip,
@@ -524,7 +534,7 @@ class SO101Adapter:
                 lead = np.clip(self.last_target - self.measured,
                                np.minimum(delta, 0), np.maximum(delta, 0))
             step = lead + np.clip(delta - lead, -self.speed * dt, self.speed * dt)
-            reach = self.tracking_lead * self.load_scale
+            reach = self.lead_vec * self.load_scale
             target = self.measured + np.clip(step, -reach, reach)
             grip = self.grip + float(np.clip(command.gripper * 100 - self.grip, -self.gripper_speed * dt, self.gripper_speed * dt))
         if self.grip_floor is not None:

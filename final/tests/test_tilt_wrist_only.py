@@ -1,3 +1,4 @@
+import pytest
 import numpy as np, so101_adapter
 from so101_adapter import SO101Adapter, JOINTS
 from so101_kinematics import gripper_pitch
@@ -68,3 +69,37 @@ def test_direct_mode_tilt_moves_only_the_wrist_and_scales_with_the_tilt():
     d_up, d_down = up.measured[3] - base.measured[3], down.measured[3] - base.measured[3]
     assert d_up * d_down < 0 and abs(d_up) > 10             # opposite directions
     assert abs(abs(d_up) - np.degrees(.3)) < 3              # ~1 deg of wrist per deg of tilt
+
+
+class LagServo(StictionServo):
+    """Each cycle the joint covers 35% of the way to the goal, as a servo with finite speed does."""
+    def send_action(self, a):
+        for n in JOINTS:
+            self.q[n] += .35 * (a[n + '.pos'] - self.q[n])
+        return a
+
+def wrist_after(lead, cycles=6, tilt=.9):
+    so101_adapter.sleep = lambda s: None
+    t = [0.]
+    def clock():
+        t[0] += .002
+        return t[0]
+    c = config(); c['tilt_mode'] = 'direct'; c['tracking_lead_deg'] = lead
+    c['motion_limits'] = False                   # as in so101.local.json; isolate the lead cap
+    a = SO101Adapter(c, transport=LagServo(band=0.), clock=clock)
+    a.connect()
+    x, y, z, p0, r = a.home()
+    start = a.measured[3]
+    for _ in range(cycles):
+        t[0] += .01
+        a.send(RobotCommand((x, y, z), p0 + tilt, r, .5, t[0]))
+    a._read()
+    return abs(a.measured[3] - start)
+
+def test_wrist_lead_sets_tracking_speed_without_loosening_the_arm():
+    slow = wrist_after(5.)
+    fast = wrist_after({'shoulder_pan': 5, 'shoulder_lift': 5, 'elbow_flex': 5,
+                        'wrist_flex': 30, 'wrist_roll': 30})
+    assert fast > 2.5 * slow            # a 30 deg lead moves the wrist several times faster
+    with pytest.raises(ValueError):
+        wrist_after({'shoulder_lift': 30})    # structural joints cannot be given a big lead

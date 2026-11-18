@@ -182,3 +182,14 @@ and whether it moved opposite to the tilt). `session_replay.reprocess()` re-runs
 landmarks through the current tracking code (try a new tilt or guard algorithm on old data), and
 `session_replay.simulate_arm()` feeds the recorded commands to a simulated arm using the current
 adapter, so IK and wrist logic can be checked offline with no camera or hardware.
+
+## Latency (measured on an M-series Mac, recorded sessions)
+
+Camera frame to the tracker's output, including hand inference: about 7 ms (inference alone is
+5 ms on the CPU; the MediaPipe Metal GPU delegate works with RGBA frames but is no faster, 9 ms at
+1080p and 5 ms at 720p, so it is not used). Row received to command sent: about 12 ms. Landmark/tilt
+smoothing: about 0.18 s. The big one was the per-cycle lead cap: the goal can only run
+`tracking_lead_deg` ahead of the measured angle, so with a 5 degree cap the wrist moved at
+60-70 deg/s and took 0.6 s to follow a large tilt. `tracking_lead_deg` can now be a dict per joint
+(the wrist joints carry only the gripper, so they use 30; pan/lift/elbow stay at 5 and are capped at
+10 in code). Check where time goes in a recording with `tools/analyze_session.py`.

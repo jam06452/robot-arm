@@ -59,5 +59,12 @@
   },
   "gripper_step_pct": 20,
   "gripper_speed_pct_s": 600,
-  "min_voltage_v": 4.2
+  "min_voltage_v": 4.2,
+  "tracking_lead_deg": {
+    "shoulder_pan": 5,
+    "shoulder_lift": 5,
+    "elbow_flex": 5,
+    "wrist_flex": 30,
+    "wrist_roll": 30
+  }
 }
