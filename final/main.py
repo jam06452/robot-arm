@@ -17,6 +17,9 @@ FINGERS = {"thumb": (1, 2, 3, 4), "index": (5, 6, 7, 8),
 HORIZONTAL_FOV_DEG = float(os.environ.get("HAND_CAMERA_FOV_DEG", "60"))
 PALM_WIDTH_CM = float(os.environ.get("HAND_PALM_WIDTH_CM", "8"))
 DISTANCE_SCALE = 1.0
+# Capture size, e.g. HAND_CAMERA_SIZE=1280x720. Landmarks are normalised, so the rest of the
+# pipeline does not care; smaller frames cost less to convert and flip.
+CAMERA_SIZE = tuple(int(v) for v in os.environ.get("HAND_CAMERA_SIZE", "1920x1080").split("x"))
 
 
 def estimate_distance_cm(hand, world_hand, width, height):
@@ -56,8 +59,8 @@ def open_feed(camera_index=0, on_frame=None, on_key=None,
             "Cannot open the Mac camera. Enable camera access for your terminal "
             "in System Settings > Privacy & Security > Camera.")
     # The built-in MacBook Pro camera advertises a maximum of 30 FPS.
-    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
-    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
+    camera.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_SIZE[0])
+    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_SIZE[1])
     camera.set(cv2.CAP_PROP_FPS, 30)
     print(f"Camera {camera_index}: "
           f"{int(camera.get(cv2.CAP_PROP_FRAME_WIDTH))}x"

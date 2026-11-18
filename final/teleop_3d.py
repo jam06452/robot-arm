@@ -5,7 +5,7 @@ from collections import deque
 from pathlib import Path
 import subprocess
 import sys
-from threading import Thread
+from threading import Event, Thread
 from time import monotonic, sleep
 
 import cv2
@@ -451,7 +451,7 @@ def track():
                           draw_landmarks=False, window_name="Hand - relative 3D space")
 
 
-def main(replay=None, robot: RobotAdapter = None, record=True):
+def main(replay=None, robot: RobotAdapter = None, record=True, rows=None):
     if robot is None:
         from so101_adapter import create_robot
         robot = create_robot()
@@ -462,6 +462,7 @@ def main(replay=None, robot: RobotAdapter = None, record=True):
         print(f"Recording session to {log.path}", flush=True)
     last_logged_cmd = last_telemetry = 0.
     camera = reader = None
+    source_done = Event()
     latest = deque(maxlen=1)
     fist_guard = FistGuard()
     tilt_gate = TiltGate()
@@ -472,7 +473,18 @@ def main(replay=None, robot: RobotAdapter = None, record=True):
         commanded = home.copy()
         pitch, roll = home_pitch, home_roll
         gripper = robot.gripper_position() if hasattr(robot, "gripper_position") else 1.0
-        if playback is None:
+        if rows is not None:
+            # Tests and tools can feed rows [displacement, timestamp, closure, pitch, roll]
+            # (timestamps on time.monotonic()) instead of running the camera process.
+            def read_rows():
+                for row in rows:
+                    log.write("hand", row=row[:5], raw=None)
+                    latest.append(row[:5])
+                source_done.set()
+
+            reader = Thread(target=read_rows, daemon=True)
+            reader.start()
+        elif playback is None:
             camera = subprocess.Popen(
                 [sys.executable, str(Path(__file__).resolve()), "--track"],
                 stdout=subprocess.PIPE, text=True, bufsize=1)
@@ -487,7 +499,8 @@ def main(replay=None, robot: RobotAdapter = None, record=True):
             reader.start()
         started = last_step = monotonic()
         sample = (None, 0, None, None, None)
-        while robot.running() and (camera is None or camera.poll() is None):
+        while robot.running() and (camera is None or camera.poll() is None) and not (
+                rows is not None and source_done.is_set() and not latest):
             now = monotonic()
             dt = now - last_step
             if latest:
