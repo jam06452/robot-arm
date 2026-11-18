@@ -118,9 +118,14 @@ printed parts for cracks before every session.
 `tools/tracking_test.py` and `tools/check_pose.py` exercise the real arm; run
 them with a hand on the power switch.
 
-Set `"motion_limits": false` in the config to disable the speed/acceleration limits
-(`so101.local.json` does). The arm then moves as fast as the servos and the per-cycle
-`tracking_lead_deg` allow, and fast moves load the printed structure heavily.
+`motion_limits` (default true) turns the speed/acceleration limiter on. Set it to false to drive
+joints straight at their targets, but measured sessions showed what that does: pan/lift/elbow peaked
+at 6500-8700 deg/s^2 and 150-240 deg/s with it off. `so101.local.json` now runs it ON with limits
+above what normal tracking needs (pan/lift/elbow 200 deg/s and 600 deg/s^2, which clips those
+spikes to 600 while adding only 0.5-1.5 deg of average delay). A joint with an acceleration limit of
+1000 deg/s^2 or more is treated as unlimited (the wrist joints), because a huge limit only makes the
+trajectory chatter. Homing and saved-pose moves keep their own gentler caps (90 deg/s, 80-200
+deg/s^2) whatever the tracking limits are.
 
 `homing_lead_deg` (default `tracking_lead_deg`, max 360) is the per-cycle goal distance for
 homing and saved-pose moves; 360 with `homing_rate: servo` sends the goal straight to the
@@ -193,3 +198,24 @@ smoothing: about 0.18 s. The big one was the per-cycle lead cap: the goal can on
 60-70 deg/s and took 0.6 s to follow a large tilt. `tracking_lead_deg` can now be a dict per joint
 (the wrist joints carry only the gripper, so they use 30; pan/lift/elbow stay at 5 and are capped at
 10 in code). Check where time goes in a recording with `tools/analyze_session.py`.
+
+## Preflight check
+
+`SO101_CONFIG=final/so101.local.json PYTHONPATH=final python3 final/preflight.py [--camera] [--no-hardware]`
+is read-only (never enables torque). It checks the port, calibration, home pose (including the
+wrist-roll wrap), that the adapter accepts the config, that the watchdog threshold sits above the
+servos' own 4.0 V cutoff, the model file, then the servos (all answering, idle voltage, temperature,
+error flags, positions inside the calibrated range), and optionally the camera. It warns about the
+settings that caused trouble: limiter off, full-speed homing, stiff structural gains.
+
+## Tests
+
+`tests/test_teleop_e2e.py` drives the real teleop loop with a scripted hand (open, fist with corrupted
+landmarks, open with a tilt) and a simulated arm: the fist must not move the arm or tilt (at most one
+frame, about 33 ms, can leak before the closure moves), the gripper must close, and tilt must work
+afterwards. `main(rows=...)` accepts injected camera rows for this. `HAND_CAMERA_SIZE=1280x720` sets
+the capture size; it makes no measurable difference (read() blocks one frame period at every size and
+processing is 4-5 ms).
+
+`gripper_min_pct` (0-50) is the tightest the gripper may be commanded, so a fist cannot drive it
+fully closed against an object or its stop.
