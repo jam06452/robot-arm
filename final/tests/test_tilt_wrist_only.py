@@ -103,3 +103,30 @@ def test_wrist_lead_sets_tracking_speed_without_loosening_the_arm():
     assert fast > 2.5 * slow            # a 30 deg lead moves the wrist several times faster
     with pytest.raises(ValueError):
         wrist_after({'shoulder_lift': 30})    # structural joints cannot be given a big lead
+
+
+def test_gripper_minimum_closure_is_respected():
+    so101_adapter.sleep = lambda s: None
+    t = [0.]
+    def clock():
+        t[0] += .002
+        return t[0]
+    c = config(); c['gripper_min_pct'] = 15
+    class GripperServo(StictionServo):
+        grip = 50.
+        def get_observation(self):
+            return {**super().get_observation(), 'gripper.pos': self.grip}
+    robot = GripperServo(band=0.)
+    sent = []
+    orig = robot.send_action
+    def spy(a):
+        if 'gripper.pos' in a:
+            sent.append(a['gripper.pos']); robot.grip = a['gripper.pos']
+        return orig(a)
+    robot.send_action = spy
+    a = SO101Adapter(c, transport=robot, clock=clock); a.connect()
+    x, y, z, p0, r = a.home()
+    for _ in range(60):
+        t[0] += .01
+        a.send(RobotCommand((x, y, z), p0, r, 0.0, t[0]))      # fist: fully closed requested
+    assert min(sent) >= 15 - 1e-9 and sent[-1] < 17

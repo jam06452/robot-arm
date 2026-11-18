@@ -7,6 +7,8 @@ DT = .01
 def adapter():
     a = SO101Adapter(json.load(open('so101.example.json')))
     a.measured = np.zeros(5)
+    a.max_speed = np.array([45., 25., 25., 45., 60.])         # explicit: these tests check the limiter
+    a.max_accel = np.array([150., 80., 80., 150., 200.])
     return a
 
 def run(a, targets):
@@ -49,3 +51,13 @@ def test_homing_uses_trajectory_even_when_motion_limits_off():
     a = adapter(); a.motion_limits = False
     pos = a._smooth(np.array([40., 60, 60, 60, 90]), DT, True, force=True)
     assert np.all(np.abs(pos) <= a.max_accel * DT * DT + 1e-9)   # first tick: tiny step
+
+
+def test_unlimited_joints_pass_through_and_do_not_chatter():
+    a = adapter()
+    a.max_accel = np.array([600., 600., 600., 4000., 4000.])         # wrist joints unlimited
+    t = np.array([10., 20., 20., 7., -3.])
+    for i in range(400):
+        pos = a._smooth(t, DT, i == 0)
+    assert np.allclose(pos[3:], t[3:], atol=1e-9)                     # exact, no chatter
+    assert np.all(np.abs(pos[:3] - t[:3]) < .1)                       # limited joints still converge

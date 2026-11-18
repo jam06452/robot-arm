@@ -7,9 +7,35 @@
   "gripper_step_pct": 8,
   "gripper_speed_pct_s": 300,
   "servo_gains": {
-    "shoulder_pan": {"p": 24, "torque_limit": 600},
-    "shoulder_lift": {"p": 24, "torque_limit": 600},
-    "elbow_flex": {"p": 24, "torque_limit": 600},
-    "wrist_flex": {"p": 24, "torque_limit": 600}
+    "shoulder_pan": {
+      "p": 24,
+      "torque_limit": 600
+    },
+    "shoulder_lift": {
+      "p": 24,
+      "torque_limit": 600
+    },
+    "elbow_flex": {
+      "p": 24,
+      "torque_limit": 600
+    },
+    "wrist_flex": {
+      "p": 24,
+      "torque_limit": 600
+    }
+  },
+  "max_joint_speed_deg_s": {
+    "shoulder_pan": 45,
+    "shoulder_lift": 25,
+    "elbow_flex": 25,
+    "wrist_flex": 90,
+    "wrist_roll": 90
+  },
+  "max_joint_accel_deg_s2": {
+    "shoulder_pan": 150,
+    "shoulder_lift": 80,
+    "elbow_flex": 80,
+    "wrist_flex": 200,
+    "wrist_roll": 200
   }
 }

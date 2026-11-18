@@ -16,6 +16,9 @@ MAX_RELATIVE_TARGET = 2.0
 logging.getLogger('lerobot.robots.utils').setLevel(logging.ERROR)
 POSE_TOLERANCE_DEG = 2.0
 BIAS_LIMIT_DEG = 6.0
+UNLIMITED_ACCEL_DEG_S2 = 1000.
+HOMING_SPEED_DEG_S = np.array([90., 90., 90., 90., 90.])
+HOMING_ACCEL_DEG_S2 = np.array([150., 80., 80., 150., 200.])
 GRAVITY_FF_LIMIT_DEG = 8.0
 SOFT_VOLTAGE_MARGIN = 0.5   # volts above min_voltage over which commands are scaled back
 ROLL_SEAM_MARGIN_DEG = 150.0
@@ -75,8 +78,13 @@ class SO101Adapter:
         # so it is allowed to move much faster than the structural joints.
         self.gripper_step = float(config.get('gripper_step_pct', 20))
         self.gripper_speed = float(config.get('gripper_speed_pct_s', 600))
+        # Never command the gripper tighter than this (% open): a fist maps to fully closed, and
+        # driving it against an object or its own stop is what trips the overload protection.
+        self.gripper_min = float(config.get('gripper_min_pct', 0))
         if not 0 < self.gripper_step <= 50 or not 0 < self.gripper_speed <= 1000:
             raise ValueError('Invalid gripper step or speed')
+        if not 0 <= self.gripper_min <= 50:
+            raise ValueError('gripper_min_pct must be between 0 and 50')
         # Goal distance allowed per cycle while homing / moving to saved poses.
         # 360 means the goal goes straight to the target at full servo speed.
         self.homing_lead = float(config.get('homing_lead_deg', float(self.lead_vec[:3].max())))
@@ -114,7 +122,7 @@ class SO101Adapter:
         self.max_speed = np.array([speed[n] for n in JOINTS], float)
         self.max_accel = np.array([accel[n] for n in JOINTS], float)
         if not (np.all(self.max_speed > 0) and np.all(self.max_accel > 0)
-                and np.all(self.max_speed <= 90)):
+                and np.all(self.max_speed <= 720)):
             raise ValueError('Invalid joint speed or acceleration limit')
         self.motion_limits = bool(config.get('motion_limits', True))
         self.traj_pos = self.traj_vel = self.bias = None
@@ -304,6 +312,12 @@ class SO101Adapter:
         settled = (np.abs(target - self.traj_pos) < .002) & (np.abs(self.traj_vel) < self.max_accel * dt)
         self.traj_pos = np.where(settled, target, self.traj_pos)
         self.traj_vel = np.where(settled, 0., self.traj_vel)
+        # A joint with an acceleration limit of UNLIMITED_ACCEL_DEG_S2 or more is not limited:
+        # a huge limit would only make the trajectory chatter around its target.
+        free = self.max_accel >= UNLIMITED_ACCEL_DEG_S2
+        if free.any():
+            self.traj_pos = np.where(free, target, self.traj_pos)
+            self.traj_vel = np.where(free, 0., self.traj_vel)
         return self.traj_pos.copy()
 
     def _read(self):
@@ -342,21 +356,28 @@ class SO101Adapter:
                 if enabled else MAX_RELATIVE_TARGET)
 
     def _move_to_pose(self, goal, label, lead, grip_goal=None):
-        # Goals stay unlimited, but a lower servo acceleration register removes the
-        # current spike of a full-speed start that can brown out a 5 V bus.
-        bus = getattr(self.robot, 'bus', None)
-        accel = self.config.get('homing_servo_accel')
-        if bus is None or accel is None:
-            return self._move_to_pose_impl(goal, label, lead, grip_goal)
-        if not 1 <= int(accel) <= 254:
-            raise ValueError('homing_servo_accel must be between 1 and 254')
-        for name in JOINTS:
-            bus.write('Acceleration', name, int(accel))
+        # Homing and saved-pose moves keep gentle caps however generous the tracking limits are.
+        saved_caps = (self.max_speed, self.max_accel)
+        self.max_speed = np.minimum(self.max_speed, HOMING_SPEED_DEG_S)
+        self.max_accel = np.minimum(self.max_accel, HOMING_ACCEL_DEG_S2)
         try:
-            return self._move_to_pose_impl(goal, label, lead, grip_goal)
-        finally:
+            # Goals stay unlimited, but a lower servo acceleration register removes the
+            # current spike of a full-speed start that can brown out a 5 V bus.
+            bus = getattr(self.robot, 'bus', None)
+            accel = self.config.get('homing_servo_accel')
+            if bus is None or accel is None:
+                return self._move_to_pose_impl(goal, label, lead, grip_goal)
+            if not 1 <= int(accel) <= 254:
+                raise ValueError('homing_servo_accel must be between 1 and 254')
             for name in JOINTS:
-                bus.write('Acceleration', name, 254)
+                bus.write('Acceleration', name, int(accel))
+            try:
+                return self._move_to_pose_impl(goal, label, lead, grip_goal)
+            finally:
+                for name in JOINTS:
+                    bus.write('Acceleration', name, 254)
+        finally:
+            self.max_speed, self.max_accel = saved_caps
 
     def _move_to_pose_impl(self, goal, label, lead, grip_goal=None):
         self._validate_positions(goal)
@@ -537,6 +558,7 @@ class SO101Adapter:
             reach = self.lead_vec * self.load_scale
             target = self.measured + np.clip(step, -reach, reach)
             grip = self.grip + float(np.clip(command.gripper * 100 - self.grip, -self.gripper_speed * dt, self.gripper_speed * dt))
+        grip = max(grip, self.gripper_min)
         if self.grip_floor is not None:
             if command.gripper * 100 > self.grip_floor + 15:
                 self.grip_floor = None                      # hand opened: squeeze limit released

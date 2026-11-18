@@ -11,12 +11,14 @@ def test_nested_merge_keeps_unrelated_joint_settings():
 @pytest.mark.parametrize('name', ['safe', 'fast'])
 def test_shipped_profiles_build_a_valid_adapter(name):
     adapter = SO101Adapter(load_config('so101.example.json', name))
-    assert adapter.motion_limits == (name == 'safe')
+    assert adapter.motion_limits is True            # both profiles limit the structural joints
 
 def test_safe_profile_is_gentler_than_fast():
-    safe = load_config('so101.example.json', 'safe'); fast = load_config('so101.example.json', 'fast')
-    assert safe['motion_limits'] and not fast['motion_limits']
-    assert safe['servo_gains']['elbow_flex']['torque_limit'] == 600
+    safe = SO101Adapter(load_config('so101.example.json', 'safe'))
+    fast = SO101Adapter(load_config('so101.example.json', 'fast'))
+    assert (fast.max_accel[1:3] > safe.max_accel[1:3]).all() and (fast.max_speed[1:3] > safe.max_speed[1:3]).all()
+    assert (fast.lead_vec[1:3] > safe.lead_vec[1:3]).all()
+    assert load_config('so101.example.json', 'safe')['servo_gains']['elbow_flex']['torque_limit'] == 600
 
 def test_unknown_or_unsafe_profile_names_rejected():
     with pytest.raises(RuntimeError): load_config('so101.example.json', 'nope')

@@ -1,15 +1,29 @@
 {
-  "motion_limits": false,
+  "motion_limits": true,
   "homing_rate": "paced",
   "homing_lead_deg": 30,
   "homing_servo_accel": 30,
   "tracking_lead_deg": {
-    "shoulder_pan": 5,
-    "shoulder_lift": 5,
-    "elbow_flex": 5,
+    "shoulder_pan": 8,
+    "shoulder_lift": 8,
+    "elbow_flex": 8,
     "wrist_flex": 30,
     "wrist_roll": 30
   },
   "gripper_step_pct": 20,
-  "gripper_speed_pct_s": 600
+  "gripper_speed_pct_s": 600,
+  "max_joint_speed_deg_s": {
+    "shoulder_pan": 200,
+    "shoulder_lift": 200,
+    "elbow_flex": 200,
+    "wrist_flex": 500,
+    "wrist_roll": 500
+  },
+  "max_joint_accel_deg_s2": {
+    "shoulder_pan": 600,
+    "shoulder_lift": 600,
+    "elbow_flex": 600,
+    "wrist_flex": 4000,
+    "wrist_roll": 4000
+  }
 }
