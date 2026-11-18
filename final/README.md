@@ -165,3 +165,20 @@ lowers gains, torque and gripper speed; `fast` is the unrestricted tracking setu
 ```sh
 SO101_PROFILE=safe SO101_CONFIG=final/so101.local.json PYTHONPATH=final python3 final/teleop_3d.py
 ```
+
+## Session recording and replay
+
+Every teleop run writes `final/recordings/<timestamp>.jsonl` (git-ignored; about 2 MB per
+minute). It holds the camera's hand landmarks, the commands sent, joint readings, target angles
+and supply voltage, all on one clock. Turn it off with `SO101_RECORD=0`.
+
+```sh
+PYTHONPATH=final python3 final/tools/analyze_session.py [file]   # newest by default
+```
+
+prints a diagnosis: how much of the time a hand was seen, tilt input range, fist-guard hold
+fraction, lowest voltage, and how the wrist followed the commanded tilt (correlation, lag, gain,
+and whether it moved opposite to the tilt). `session_replay.reprocess()` re-runs the recorded
+landmarks through the current tracking code (try a new tilt or guard algorithm on old data), and
+`session_replay.simulate_arm()` feeds the recorded commands to a simulated arm using the current
+adapter, so IK and wrist logic can be checked offline with no camera or hardware.

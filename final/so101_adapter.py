@@ -531,6 +531,12 @@ class SO101Adapter:
                   f'wrist sent={self.last_target[3]:.0f} read={self.measured[3]:.0f}', flush=True)
         self.last_send = now
 
+    def telemetry(self):
+        """Compact state for the session recorder."""
+        return {'measured': self.measured, 'target': self.last_target, 'grip': self.grip,
+                'volts_min': self.lowest_voltage, 'load_scale': self.load_scale,
+                'pitch_ref': self.pitch_ref, 'wrist_sign': float(self.sign[3])}
+
     def update(self, dt):
         # Servos hold their last position target when input expires. No retransmission.
         pass

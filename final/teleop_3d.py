@@ -1,4 +1,5 @@
 import json
+import os
 from math import acos, atan2, exp, hypot, radians, tan
 from collections import deque
 from pathlib import Path
@@ -13,6 +14,7 @@ import numpy as np
 import main as camera_feed
 from robot_adapter import RobotAdapter, RobotCommand
 from fist_guard import FistGuard
+from session_log import NullLog, SessionLog
 
 
 def fist_closed_fraction(world_hand):
@@ -436,18 +438,29 @@ def track():
         roll_label = f"Rotation {np.degrees(hand_roll):+.0f} deg" if hand_roll is not None else "Rotation unavailable"
         cv2.putText(canvas, roll_label, (30, 165), cv2.FONT_HERSHEY_SIMPLEX,
                     .55, (220, 220, 220), 1)
-        print(json.dumps([tracker.displacement_cm, timestamp, closure, pitch, hand_roll]), flush=True)
+        raw = None
+        if result.hand_landmarks and os.environ.get("SO101_RECORD", "1") != "0":
+            raw = {"size": [image.shape[1], image.shape[0]],
+                   "lm": [[round(p.x, 4), round(p.y, 4)] for p in result.hand_landmarks[0]],
+                   "wl": [[round(p.x, 4), round(p.y, 4), round(p.z, 4)]
+                          for p in result.hand_world_landmarks[0]]}
+        print(json.dumps([tracker.displacement_cm, timestamp, closure, pitch, hand_roll, raw]), flush=True)
         return canvas
 
     camera_feed.open_feed(on_frame=frame, on_key=key,
                           draw_landmarks=False, window_name="Hand - relative 3D space")
 
 
-def main(replay=None, robot: RobotAdapter = None):
+def main(replay=None, robot: RobotAdapter = None, record=True):
     if robot is None:
         from so101_adapter import create_robot
         robot = create_robot()
     playback = Playback(load_recording(replay)) if replay else None
+    log = SessionLog() if record and not playback and os.environ.get("SO101_RECORD", "1") != "0" \
+        else NullLog()
+    if log.path:
+        print(f"Recording session to {log.path}", flush=True)
+    last_logged_cmd = last_telemetry = 0.
     camera = reader = None
     latest = deque(maxlen=1)
     fist_guard = FistGuard()
@@ -465,7 +478,9 @@ def main(replay=None, robot: RobotAdapter = None):
 
             def read_camera():
                 for line in camera.stdout:
-                    latest.append(json.loads(line))
+                    row = json.loads(line)
+                    log.write("hand", row=row[:5], raw=row[5] if len(row) > 5 else None)
+                    latest.append(row[:5])
 
             reader = Thread(target=read_camera, daemon=True)
             reader.start()
@@ -505,8 +520,16 @@ def main(replay=None, robot: RobotAdapter = None):
                     commanded = advance_target(commanded, map_displacement(
                         displacement, home, getattr(robot, "height_gain", POSITION_GAIN)), ramp_dt)
                 robot.send(RobotCommand(tuple(commanded / 100), pitch, roll, gripper, timestamp))
+                if timestamp != last_logged_cmd:
+                    last_logged_cmd = timestamp
+                    log.write("cmd", ts=timestamp, pos=commanded / 100, pitch=pitch, roll=roll,
+                              grip=gripper, hand_pitch=hand_pitch, rel_pitch=relative_pitch,
+                              closure=closure, guard_frozen=fist_guard.frozen)
             # No new commands on tracking loss; backend holds targets/watchdog stops hardware.
             robot.update(dt)
+            if now - last_telemetry >= .05 and hasattr(robot, "telemetry"):
+                last_telemetry = now
+                log.write("robot", **robot.telemetry())
             last_step = now
             sleep(.01)
         # The live tracker exits successfully when q closes its window.
@@ -514,7 +537,12 @@ def main(replay=None, robot: RobotAdapter = None):
             return_home = getattr(robot, "return_to_saved_home", None)
             if return_home is not None:
                 return_home()
+    except BaseException as error:
+        log.write("error", msg=repr(error))
+        raise
     finally:
+        log.write("end")
+        log.close()
         try:
             robot.close()
         finally:
