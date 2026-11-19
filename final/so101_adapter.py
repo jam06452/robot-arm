@@ -9,6 +9,7 @@ from tempfile import NamedTemporaryFile
 import numpy as np
 import mujoco
 from so101_kinematics import gripper_pitch, solve_point_ik, solve_position_ik
+from workspace import ReachableWorkspace
 
 JOINTS = ('shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll')
 MAX_RELATIVE_TARGET = 2.0
@@ -55,6 +56,17 @@ class SO101Adapter:
         if self.tilt_mode not in ('direct', 'overlay', 'hold_tip'):
             raise ValueError('tilt_mode must be direct, overlay or hold_tip')
         self.pitch_ref = self.wrist_ref = None
+        # Reachable-workspace clamp: commanded points the arm cannot reach are pulled to the nearest
+        # reachable one (direct tilt mode), and the IK continues from its previous solution.
+        self.reachable_clamp = bool(config.get('reachable_clamp', True))
+        self.workspace_margin = float(config.get('workspace_margin_cm', 2.)) / 100
+        self.min_height = float(config.get('min_height_cm', 2.)) / 100
+        hand = config.get('hand_height_range_cm', [8., 12.])          # comfortable hand travel down/up
+        self.hand_height_range = [float(v) for v in hand]
+        self.workspace = None
+        self.height_gains = None
+        self.last_ik = None
+        self.last_clamp_cm = 0.
         if self.pitch_direction not in (-1., 1.) or not .2 <= self.pitch_gain <= 3.:
             raise ValueError('pitch_direction must be -1 or 1 and pitch_gain between 0.2 and 3')
         self.speed = float(config.get('joint_speed_deg_s', 20))
@@ -466,6 +478,19 @@ class SO101Adapter:
         pitch = gripper_pitch(self.data, self.site)
         self.pitch_ref = float(pitch)
         self.wrist_ref = float(self.data.qpos[self.qids[3]])
+        if self.reachable_clamp and self.tilt_mode == 'direct' and self.workspace is None:
+            self.workspace = ReachableWorkspace(self.model, self.site, self.joints, self.qids,
+                                                self.wrist_ref, margin_m=self.workspace_margin,
+                                                min_z_m=self.min_height)
+            tip = self.data.site_xpos[self.site]
+            r = float(np.hypot(tip[0] - self.workspace.axis[0], tip[1] - self.workspace.axis[1]))
+            bounds = self.workspace.z_bounds(r)
+            if bounds:
+                # Hand-up/down gains that map the comfortable hand range onto the reachable height
+                # range at the home radius, instead of a fixed gain that asks for the impossible.
+                down = (tip[2] - bounds[0]) / (self.hand_height_range[0] / 100)
+                up = (bounds[1] - tip[2]) / (self.hand_height_range[1] / 100)
+                self.height_gains = (float(np.clip(down, 1., 6.)), float(np.clip(up, 1., 6.)))
         return (*map(float, self.data.site_xpos[self.site]),
                 pitch, float(self.data.qpos[self.qids[-1]]))
 
@@ -500,9 +525,16 @@ class SO101Adapter:
             tilt = pitch - self.pitch_ref
             # Place the TIP with pan/lift/elbow while the wrist sits at its neutral angle, so
             # position is exact at zero tilt; tilt then rotates the wrist alone.
+            target_xyz = np.array(command.position_m)
+            if self.workspace is not None:
+                target_xyz, moved = self.workspace.clamp(target_xyz)
+                self.last_clamp_cm = moved * 100
+            if now - self.last_send > self.timeout:
+                self.last_ik = None
             arm = solve_point_ik(self.model, self.data, self.site, self.joints[:3],
-                                 np.array(command.position_m), scratch=self.scratch,
+                                 target_xyz, scratch=self.scratch, start=self.last_ik,
                                  fixed={self.qids[3]: self.wrist_ref, self.qids[4]: roll})
+            self.last_ik = np.array(arm)
             angles = np.r_[arm, self.wrist_ref]
             slope = self._wrist_per_pitch(angles, roll)
             if abs(slope) > .2:
@@ -592,7 +624,8 @@ class SO101Adapter:
         """Compact state for the session recorder."""
         return {'measured': self.measured, 'target': self.last_target, 'grip': self.grip,
                 'volts_min': self.lowest_voltage, 'load_scale': self.load_scale,
-                'pitch_ref': self.pitch_ref, 'wrist_sign': float(self.sign[3])}
+                'pitch_ref': self.pitch_ref, 'wrist_sign': float(self.sign[3]),
+                'clamp_cm': self.last_clamp_cm}
 
     def update(self, dt):
         # Servos hold their last position target when input expires. No retransmission.

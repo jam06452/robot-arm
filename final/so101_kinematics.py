@@ -70,7 +70,7 @@ def _solve_pose_ik(model, sim_data, site_id, joints, target, pitch, roll, weight
 
 
 
-def solve_point_ik(model, sim_data, site_id, joints, target, *, scratch=None, fixed=None):
+def solve_point_ik(model, sim_data, site_id, joints, target, *, scratch=None, fixed=None, start=None):
     """Joint-limited damped least-squares IK for a point only (no orientation term).
 
     `fixed` maps qpos indices to values held during the solve (e.g. the wrist at its neutral
@@ -79,6 +79,8 @@ def solve_point_ik(model, sim_data, site_id, joints, target, *, scratch=None, fi
     work.qpos[:] = sim_data.qpos
     for index, value in (fixed or {}).items():
         work.qpos[index] = value
+    if start is not None:                      # continue from the previous solution: no branch flips
+        work.qpos[[j.qposadr[0] for j in joints]] = start
     qids = [j.qposadr[0] for j in joints]
     dofs = [j.dofadr[0] for j in joints]
     best, best_error = work.qpos[qids].copy(), float("inf")

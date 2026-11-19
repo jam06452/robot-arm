@@ -219,3 +219,26 @@ processing is 4-5 ms).
 
 `gripper_min_pct` (0-50) is the tightest the gripper may be commanded, so a fist cannot drive it
 fully closed against an object or its stop.
+
+## Reachable workspace and height mapping
+
+A recorded run asked for positions the arm cannot reach in 21% of frames (the teleop box has corners
+beyond the 44 cm radius, and height 42 cm at 40 cm out), and on the real arm the IK jumped by up to 82
+degrees in one 33 ms frame (peak lift/elbow speed 660 deg/s) while the tip lagged the hand by 1.5 s in
+height. In direct tilt mode the adapter now:
+
+- builds a reachable (radius, height) map from the model at `home()` (0.2 s), with a safety margin
+  (`workspace_margin_cm`, default 2) and a floor (`min_height_cm`, default 2), and pulls every target
+  smoothly to the nearest reachable point before the IK (`reachable_clamp`, default true). Replaying the
+  recorded commands, the IK lands within 1.7 cm of its target 95% of the time instead of 37 cm; 32% of
+  frames were clamped, by 1.5 cm on average. On real commands the clamp never added more than 0.91 cm to a
+  step.
+- warm-starts the IK from its previous solution so it cannot flip branches (the lagging measured pose was
+  the start point before, which is what flipped it on the real arm; an ideal-servo replay cannot show this).
+- computes `height_gains` (down, up) so the comfortable hand range (`hand_height_range_cm`, default
+  `[8, 12]` down/up) maps onto the reachable heights at the home radius: 3.45 down and 1.2 up for the
+  tracking-start pose, instead of a fixed 4.0 that pinned the command at its 42 cm ceiling for any hand rise
+  above 3 cm. Lower the second number for a more sensitive upward reach.
+
+`clamp_cm` is in the session telemetry, so `analyze_session` runs can show how often the hand asked for
+the impossible.

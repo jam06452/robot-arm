@@ -249,9 +249,13 @@ def advance_gripper(current, target, low, high, dt):
 
 
 def map_displacement(displacement, home, height_gain=POSITION_GAIN):
-    """Hand (right, up, away) -> robot (extension, sideways, height)."""
+    """Hand (right, up, away) -> robot (extension, sideways, height).
+
+    height_gain is a number, or (down, up) gains so hand-up and hand-down can use different
+    scales (the reachable height range is rarely symmetric about the home pose)."""
     x, y, z = displacement
-    return np.clip(np.asarray(home) + np.array([-z * POSITION_GAIN, -x * POSITION_GAIN, y * height_gain]),
+    gain = height_gain if np.isscalar(height_gain) else height_gain[1 if y >= 0 else 0]
+    return np.clip(np.asarray(home) + np.array([-z * POSITION_GAIN, -x * POSITION_GAIN, y * gain]),
                    LOW_CM, HIGH_CM)
 
 
@@ -534,7 +538,8 @@ def main(replay=None, robot: RobotAdapter = None, record=True, rows=None):
                 roll = advance_orientation(roll, relative_roll, home_roll, (-2.0, 2.0), ramp_dt)
                 if displacement is not None:
                     commanded = advance_target(commanded, map_displacement(
-                        displacement, home, getattr(robot, "height_gain", POSITION_GAIN)), ramp_dt)
+                        displacement, home, getattr(robot, "height_gains", None)
+                        or getattr(robot, "height_gain", POSITION_GAIN)), ramp_dt)
                 robot.send(RobotCommand(tuple(commanded / 100), pitch, roll, gripper, timestamp))
                 if timestamp != last_logged_cmd:
                     last_logged_cmd = timestamp
