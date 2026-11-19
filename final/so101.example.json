@@ -82,5 +82,6 @@
     "wrist_roll": 4000
   },
   "motion_limits": true,
-  "gripper_min_pct": 0
+  "gripper_min_pct": 0,
+  "tilt_in_ik": 1.0
 }

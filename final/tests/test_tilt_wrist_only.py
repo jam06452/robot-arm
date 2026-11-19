@@ -35,13 +35,13 @@ def test_old_behaviour_still_available():
     assert abs(tilted.measured[1] - base.measured[1]) > 3          # arm compensates to hold the tip
 
 
-def run_direct(position_shift, rel_pitch):
+def run_direct(position_shift, rel_pitch, tilt_in_ik=0.):
     so101_adapter.sleep = lambda s: None
     t = [0.]
     def clock():
         t[0] += .002
         return t[0]
-    c = config(); c['tilt_mode'] = 'direct'
+    c = config(); c['tilt_mode'] = 'direct'; c['tilt_in_ik'] = tilt_in_ik
     a = SO101Adapter(c, transport=StictionServo(band=0.), clock=clock)
     a.connect()
     x, y, z, p0, r = a.home()
@@ -130,3 +130,22 @@ def test_gripper_minimum_closure_is_respected():
         t[0] += .01
         a.send(RobotCommand((x, y, z), p0, r, 0.0, t[0]))      # fist: fully closed requested
     assert min(sent) >= 15 - 1e-9 and sent[-1] < 17
+
+
+def tip_after(rel_pitch, tilt_in_ik):
+    a = run_direct((0, 0, 0), rel_pitch, tilt_in_ik)
+    return a, a.data.site_xpos[a.site].copy()
+
+def test_tilt_in_ik_keeps_the_tip_on_target_while_tilting():
+    base, tip0 = tip_after(0., 1.)
+    _, swing = tip_after(.5, 0.)             # tilt after the arm solve: the tip swings about the wrist
+    held, tip_held = tip_after(.5, 1.)       # tilt included in the solve: the arm compensates
+    assert np.linalg.norm(swing - tip0) > .03               # about 5 cm of swing without it
+    assert np.linalg.norm(tip_held - tip0) < .01            # held to within 1 cm with it
+    assert abs(held.measured[3] - base.measured[3]) > 15    # the wrist still did the tilting
+    assert np.abs(held.measured[:3] - base.measured[:3]).max() < 25     # the arm only compensated
+
+def test_tilt_in_ik_blends_between_swing_and_hold():
+    _, tip0 = tip_after(0., 1.)
+    errs = [np.linalg.norm(tip_after(.5, k)[1] - tip0) for k in (0., .5, 1.)]
+    assert errs[0] > errs[1] > errs[2]

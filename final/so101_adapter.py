@@ -55,6 +55,12 @@ class SO101Adapter:
         self.tilt_mode = config.get('tilt_mode', legacy or 'direct')
         if self.tilt_mode not in ('direct', 'overlay', 'hold_tip'):
             raise ValueError('tilt_mode must be direct, overlay or hold_tip')
+        # How much of the tilt the arm solve includes (0..1). 1: pan/lift/elbow solve for the tip with
+        # the tilted wrist already in place, so the tip stays where the hand put it while tilting; 0: the
+        # wrist tilts afterwards and the tip swings about the wrist pivot (several cm).
+        self.tilt_in_ik = float(config.get('tilt_in_ik', 1.))
+        if not 0 <= self.tilt_in_ik <= 1:
+            raise ValueError('tilt_in_ik must be between 0 and 1')
         self.pitch_ref = self.wrist_ref = None
         # Reachable-workspace clamp: commanded points the arm cannot reach are pulled to the nearest
         # reachable one (direct tilt mode), and the IK continues from its previous solution.
@@ -539,6 +545,15 @@ class SO101Adapter:
             slope = self._wrist_per_pitch(angles, roll)
             if abs(slope) > .2:
                 angles[3] = np.clip(self.wrist_ref + tilt / slope, *self.joints[3].range)
+            if self.tilt_in_ik > 0 and angles[3] != self.wrist_ref:
+                # Second pass: solve pan/lift/elbow again with the tilted wrist in place, so the
+                # tip stays on target while the wrist tilts.
+                wrist_ik = self.wrist_ref + self.tilt_in_ik * (angles[3] - self.wrist_ref)
+                arm = solve_point_ik(self.model, self.data, self.site, self.joints[:3],
+                                     target_xyz, scratch=self.scratch, start=arm,
+                                     fixed={self.qids[3]: wrist_ik, self.qids[4]: roll})
+                self.last_ik = np.array(arm)
+                angles[:3] = arm
             solved = self.scratch                      # for the trace line below
             solved.qpos[:] = self.data.qpos
             solved.qpos[self.qids[:4]] = angles

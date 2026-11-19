@@ -242,3 +242,13 @@ height. In direct tilt mode the adapter now:
 
 `clamp_cm` is in the session telemetry, so `analyze_session` runs can show how often the hand asked for
 the impossible.
+
+## Tilt in the IK
+
+`tilt_in_ik` (0..1, default 1) controls whether the arm solve includes the tilt. At 1, pan/lift/elbow
+solve for the tip with the tilted wrist already in place, so the tip stays where the hand put it while
+the wrist tilts. At 0 the wrist tilts after the solve and the tip swings about the wrist pivot. On the
+recorded session the tip error against the commanded point went from median 3.9 cm (p95 8.8) to 0.19 cm
+(p95 1.7); the price is that the elbow compensates (p95 21 deg, max 22 deg, lift p95 5 deg), since the
+tilt reached -80 deg. Values in between blend the two. The reachable-workspace map assumes the neutral
+wrist, so with a strongly tilted wrist right at the edge of the reach the IK can land a little short.
