@@ -111,3 +111,20 @@ def test_load_is_shed_as_voltage_sags():
     a._health_check(1.); assert a.load_scale == 1.
     robot.bus.volts = 45; a._health_check(2.)       # 4.5 V: between soft and hard limit
     assert .3 <= a.load_scale < 1.
+
+
+def test_gripper_step_shrinks_with_the_supply():
+    import numpy as np
+    from robot_adapter import RobotCommand
+    a, robot, t = make()
+    a.measured = np.zeros(5); a.last_send = 0.
+    sent = []
+    robot.send_action = lambda act: (sent.append(act['gripper.pos']), act)[1]
+    scales = []
+    for volts in (55, 45):                              # healthy supply, then a sagging one (4.5 V)
+        robot.bus.volts = volts; t[0] += .5
+        a.send(RobotCommand((.3, 0., .3), 0., 0., 0.0, t[0]))      # a fist: fully closed requested
+        scales.append(a.load_scale)
+    full, shed = 50 - sent[0], 50 - sent[1]            # the fake servo reports the gripper at 50%
+    assert scales[0] == 1. and .3 <= scales[1] < 1.
+    assert shed == pytest.approx(full * scales[1], abs=.01)

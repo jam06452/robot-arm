@@ -54,7 +54,8 @@
     "gripper": {
       "p": 32,
       "i": 0,
-      "d": 32
+      "d": 32,
+      "acceleration": 150
     }
   },
   "gripper_step_pct": 20,

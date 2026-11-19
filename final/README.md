@@ -119,10 +119,12 @@ printed parts for cracks before every session.
 them with a hand on the power switch.
 
 `motion_limits` (default true) turns the speed/acceleration limiter on. Set it to false to drive
-joints straight at their targets, but measured sessions showed what that does: pan/lift/elbow peaked
-at 6500-8700 deg/s^2 and 150-240 deg/s with it off. `so101.local.json` now runs it ON with limits
-above what normal tracking needs (pan/lift/elbow 200 deg/s and 600 deg/s^2, which clips those
-spikes to 600 while adding only 0.5-1.5 deg of average delay). A joint with an acceleration limit of
+joints straight at their targets. Measured on recorded sessions (finite differences of the raw
+telemetry): with it off, pan/lift/elbow reached about 85-110 deg/s and 99th-percentile accelerations of
+480-1400 deg/s^2; with it on, 380-670. `so101.local.json` runs it ON with limits above that (pan/lift/
+elbow 200 deg/s and 600 deg/s^2), so it only clips the rare peaks and is a safeguard more than a change
+in feel. (An earlier version of these notes quoted peaks of 6500-8700 deg/s^2 and 660 deg/s; those came
+from edge effects in the analysis script and from interpolating 17 Hz telemetry, not from the arm.) A joint with an acceleration limit of
 1000 deg/s^2 or more is treated as unlimited (the wrist joints), because a huge limit only makes the
 trajectory chatter. Homing and saved-pose moves keep their own gentler caps (90 deg/s, 80-200
 deg/s^2) whatever the tracking limits are.
@@ -222,10 +224,10 @@ fully closed against an object or its stop.
 
 ## Reachable workspace and height mapping
 
-A recorded run asked for positions the arm cannot reach in 21% of frames (the teleop box has corners
-beyond the 44 cm radius, and height 42 cm at 40 cm out), and on the real arm the IK jumped by up to 82
-degrees in one 33 ms frame (peak lift/elbow speed 660 deg/s) while the tip lagged the hand by 1.5 s in
-height. In direct tilt mode the adapter now:
+A recorded run asked for positions the arm cannot reach in about a third of frames (the teleop box has
+corners beyond the 44 cm radius, and height 42 cm at 40 cm out), and the tip lagged the hand by 1.5 s in
+height. After this change and the per-joint lead, the same kind of run measured 0.13 s forward, 0.13 s
+sideways and 0.16 s in height (correlations 0.98-1.00). In direct tilt mode the adapter now:
 
 - builds a reachable (radius, height) map from the model at `home()` (0.2 s), with a safety margin
   (`workspace_margin_cm`, default 2) and a floor (`min_height_cm`, default 2), and pulls every target
@@ -233,8 +235,10 @@ height. In direct tilt mode the adapter now:
   recorded commands, the IK lands within 1.7 cm of its target 95% of the time instead of 37 cm; 32% of
   frames were clamped, by 1.5 cm on average. On real commands the clamp never added more than 0.91 cm to a
   step.
-- warm-starts the IK from its previous solution so it cannot flip branches (the lagging measured pose was
-  the start point before, which is what flipped it on the real arm; an ideal-servo replay cannot show this).
+- warm-starts the IK from its previous solution so consecutive solves stay on one branch. (An earlier
+  claim of 82 degree IK jumps came from an offline test that re-seeded the IK from a fixed pose every frame;
+  measured joint speeds on the real arm never exceeded about 110 deg/s, so no such jumps happened. This is
+  a precaution, and which part of the lag improvement it accounts for was not separated.)
 - computes `height_gains` (down, up) so the comfortable hand range (`hand_height_range_cm`, default
   `[8, 12]` down/up) maps onto the reachable heights at the home radius: 3.45 down and 1.2 up for the
   tracking-start pose, instead of a fixed 4.0 that pinned the command at its 42 cm ceiling for any hand rise
@@ -252,3 +256,11 @@ recorded session the tip error against the commanded point went from median 3.9 
 (p95 1.7); the price is that the elbow compensates (p95 21 deg, max 22 deg, lift p95 5 deg), since the
 tilt reached -80 deg. Values in between blend the two. The reachable-workspace map assumes the neutral
 wrist, so with a strongly tilted wrist right at the edge of the reach the IK can land a little short.
+
+## Gripper and supply
+
+The gripper reversing quickly (fully closed to open in about three frames) pulled the supply down to 3.8 V
+on a recorded run, and the watchdog stopped the session. The gripper now takes part in the voltage load
+shedding (its per-cycle step shrinks as the supply sags) and its servo acceleration register is 150
+(`servo_gains.gripper.acceleration`, servo default 254). If it still dips, lower `gripper_step_pct` or the
+acceleration, or give the board a stronger supply.

@@ -211,7 +211,8 @@ class SO101Adapter:
             if bus is None:
                 break
             for key, register in (('p', 'P_Coefficient'), ('i', 'I_Coefficient'),
-                                  ('d', 'D_Coefficient'), ('torque_limit', 'Torque_Limit')):
+                                  ('d', 'D_Coefficient'), ('torque_limit', 'Torque_Limit'),
+                                  ('acceleration', 'Acceleration')):
                 if key in gains:
                     if not 0 <= int(gains[key]) <= (1000 if key == 'torque_limit' else 254):
                         raise ValueError(f'Invalid servo {key} for {name}')
@@ -590,8 +591,8 @@ class SO101Adapter:
             reach = self.lead_vec * self.load_scale
             delta = np.clip(target - self.measured, -reach, reach)
             target = self.measured + delta
-            grip = self.grip + float(np.clip(command.gripper * 100 - self.grip,
-                                             -self.gripper_step, self.gripper_step))
+            step = self.gripper_step * self.load_scale          # shed load as the supply sags
+            grip = self.grip + float(np.clip(command.gripper * 100 - self.grip, -step, step))
         else:
             dt = min(.05, max(0, now - self.last_send))
             # Carry forward the last accepted goal so a slow servo can build up
@@ -604,7 +605,8 @@ class SO101Adapter:
             step = lead + np.clip(delta - lead, -self.speed * dt, self.speed * dt)
             reach = self.lead_vec * self.load_scale
             target = self.measured + np.clip(step, -reach, reach)
-            grip = self.grip + float(np.clip(command.gripper * 100 - self.grip, -self.gripper_speed * dt, self.gripper_speed * dt))
+            grip = self.grip + float(np.clip(command.gripper * 100 - self.grip, -self.gripper_speed * self.load_scale * dt,
+                                                          self.gripper_speed * self.load_scale * dt))
         grip = max(grip, self.gripper_min)
         if self.grip_floor is not None:
             if command.gripper * 100 > self.grip_floor + 15:
