@@ -49,7 +49,6 @@ class TiltTest(unittest.TestCase):
         tilt.update(self.hand(0), 0)
         tilt.tracking_lost()
         self.assertAlmostEqual(tilt.update(self.hand(.5), 1), .5)
-        # Degenerate palm uses the same loss path.
         points = self.hand(0)
         for point in points:
             point.y = point.z = 0
@@ -119,7 +118,7 @@ class RotationTest(unittest.TestCase):
             angle.return_value = None
             self.assertIsNone(tracker.update([], 10.2))
             held = tracker.filtered
-            angle.return_value = -1.5  # unseen motion must not be unwrapped
+            angle.return_value = -1.5
             self.assertAlmostEqual(tracker.update([], 11), held)
             angle.return_value = -1.6
             tracker.update([], 11.1)

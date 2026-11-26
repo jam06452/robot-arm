@@ -9,7 +9,7 @@ from test_stiction import config
 def test_log_roundtrip_with_numpy_and_threads(tmp_path):
     log = SessionLog(tmp_path, 's.jsonl')
     log.write('cmd', pos=np.array([1., 2., 3.]), pitch=np.float64(.5), x=np.array(.25))
-    log.write('end'); log.close(); log.write('late')       # writing after close is ignored
+    log.write('end'); log.close(); log.write('late')
     rows = load(log.path)
     assert [r['k'] for r in rows] == ['start', 'cmd', 'end']
     assert rows[1]['pos'] == [1., 2., 3.] and rows[1]['x'] == .25
@@ -32,14 +32,13 @@ def synthetic(wrist_gain, lag=.2, noise=0., seconds=20., hz=30):
 
 
 def test_wrist_following_tilt_is_detected_with_its_lag():
-    r = response(synthetic(-1.0, lag=.3))               # model: pitch up = wrist angle down
+    r = response(synthetic(-1.0, lag=.3))
     assert abs(r['correlation']) > .95 and abs(r['lag_s'] - .3) < .06
 
 def test_dead_wrist_is_reported():
     assert 'NOT responding' in summarize(synthetic(0.0, noise=0.05))
 
 def test_opposite_direction_is_reported():
-    # wrist angle rising with tilt = opposite of the model's convention (pitch up = wrist down)
     assert 'OPPOSITE' in summarize(synthetic(1.0))
     assert 'wrist follows tilt' in summarize(synthetic(-1.0))
 
@@ -61,14 +60,13 @@ def test_reprocess_runs_current_tilt_code_on_raw_landmarks():
     recs = [hand_row(i / 30, 0., -.2) for i in range(5)] + [hand_row((5 + i) / 30, .2, 0.) for i in range(60)]
     rows = reprocess(recs)
     assert len(rows) == 65 and rows[0]['pitch'] == pytest.approx(0, abs=1e-6)
-    assert rows[-1]['pitch'] < -1.3           # fingers up -> sideways: large drop, clamped
+    assert rows[-1]['pitch'] < -1.3
 
 
 def test_simulated_arm_applies_wrist_only_tilt():
     cfg = config(); cfg['tilt_wrist_only'] = True
     start = [0., -40.1, 28.6, 0., 0.]
     recs = [{'k': 'robot', 't': 0., 'measured': start, 'grip': 50., 'volts_min': 5., 'pitch_ref': None}]
-    # position/pitch of the start pose from the adapter's own forward kinematics
     import so101_adapter, mujoco
     from so101_kinematics import gripper_pitch
     a = so101_adapter.SO101Adapter(cfg)
@@ -79,5 +77,5 @@ def test_simulated_arm_applies_wrist_only_tilt():
         recs.append({'k': 'cmd', 't': .1 + i * .03, 'ts': .1 + i * .03, 'pos': pos,
                      'pitch': p0 + .4, 'roll': 0., 'grip': .5})
     _, targets = simulate_arm(recs, cfg)
-    assert abs(targets[-1][3] - start[3]) > 10           # the wrist took the tilt
-    assert np.allclose(targets[-1][:3], start[:3], atol=1.0)   # the arm did not
+    assert abs(targets[-1][3] - start[3]) > 10
+    assert np.allclose(targets[-1][:3], start[:3], atol=1.0)

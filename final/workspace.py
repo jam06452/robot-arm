@@ -1,14 +1,3 @@
-"""Reachable-workspace map for the SO-101, built from the MuJoCo model.
-
-Commanded points the arm cannot reach make the IK return best-effort solutions that flip
-between branches (recorded: 82 deg in one 33 ms frame, 660 deg/s joint speeds), and the tip then
-lags the hand. This pulls every target smoothly to the nearest reachable point first.
-
-Geometry: pan turns about a vertical axis; with the wrist at its neutral angle the tip's
-reach in the arm's plane (radius r from the pan axis, height z) depends on lift and elbow only,
-so a 2D (r, z) mask captures it. A safety margin keeps targets off the fully stretched or
-folded poses, where the Jacobian is singular.
-"""
 import mujoco
 import numpy as np
 from scipy import ndimage
@@ -40,11 +29,8 @@ class ReachableWorkspace:
         inside = ndimage.distance_transform_edt(mask) * cell_m
         zs = self.z0 + (np.arange(nz) + .5) * cell_m
         self.safe = (inside >= margin_m) & (zs[None, :] >= min_z_m)
-        # nearest safe cell for every cell: constant-time projection
         self._nearest = ndimage.distance_transform_edt(~self.safe, return_distances=False,
                                                        return_indices=True)
-        # Smooth signed distance to the safe set (positive outside, in cells): projecting along its
-        # gradient is continuous, where snapping to the nearest grid cell staircases by a cell or two.
         sdf = ndimage.distance_transform_edt(~self.safe) - ndimage.distance_transform_edt(self.safe)
         self._sdf = ndimage.gaussian_filter(sdf, 2.)
         self._gr, self._gz = np.gradient(self._sdf)
@@ -68,13 +54,12 @@ class ReachableWorkspace:
                 int(np.clip((z - self.z0) / self.cell, 0, self.nz - 1)))
 
     def clamp(self, target):
-        """Return (reachable target, distance moved in metres)."""
         target = np.asarray(target, float)
         dx, dy = target[0] - self.axis[0], target[1] - self.axis[1]
         r, theta = np.hypot(dx, dy), np.arctan2(dy, dx)
         theta_c = float(np.clip(theta, -self.pan_limit, self.pan_limit))
         r_c, z_c = r, target[2]
-        for _ in range(8):                               # follow the distance gradient to the boundary
+        for _ in range(8):
             coords = [[r_c / self.cell - .5], [(z_c - self.z0) / self.cell - .5]]
             d = ndimage.map_coordinates(self._sdf, coords, order=1, mode='nearest')[0]
             if d <= 0:
@@ -86,14 +71,13 @@ class ReachableWorkspace:
                 break
             r_c -= d * gr / norm * self.cell
             z_c -= d * gz / norm * self.cell
-        if not self.safe[self._cell(r_c, z_c)]:         # fallback: nearest safe cell
+        if not self.safe[self._cell(r_c, z_c)]:
             ni, nj = self._nearest[0][self._cell(r_c, z_c)], self._nearest[1][self._cell(r_c, z_c)]
             r_c, z_c = (ni + .5) * self.cell, self.z0 + (nj + .5) * self.cell
         out = np.array([self.axis[0] + r_c * np.cos(theta_c), self.axis[1] + r_c * np.sin(theta_c), z_c])
         return out, float(np.linalg.norm(out - target))
 
     def z_bounds(self, r):
-        """(lowest, highest) safe height at radius r."""
         col = self.safe[int(np.clip(r / self.cell, 0, self.nr - 1))]
         idx = np.flatnonzero(col)
         if not len(idx):

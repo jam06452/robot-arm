@@ -1,4 +1,3 @@
-"""Background live telemetry connection for the running simulated adapter."""
 import asyncio
 from datetime import datetime, timezone
 import json
@@ -37,11 +36,6 @@ class RelayTelemetry:
         pass
 
     def take_target(self):
-        """Return only the newest queued target, discarding older ones.
-
-        Targets arrive faster than the control loop (IK + sleep) can apply them;
-        popping one per iteration lets the queue grow and adds seconds of lag.
-        """
         latest = None
         while True:
             try:

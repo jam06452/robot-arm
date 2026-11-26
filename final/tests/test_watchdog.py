@@ -61,7 +61,7 @@ def test_gripper_overload_is_recovered_not_fatal_and_limits_squeeze():
             self.writes.append((reg, motor, value))
             if reg == 'Torque_Enable' and value == 1: self.gstatus = 0
     a, robot, t = make(); robot.bus = GBus(); a.grip = 30.
-    cmd(a, t)                                    # must not raise
+    cmd(a, t)
     assert ('Torque_Enable', 'gripper', 1) in robot.bus.writes
     assert a.grip_floor is not None
 
@@ -82,7 +82,7 @@ def make_with_home(volts=55):
     class HBus(Bus):
         def write(self, *args, **kw): pass
     robot = StictionServo(band=0.); robot.bus = HBus(); robot.bus.volts = volts
-    robot.q = dict(zip(JOINTS, [0., -30., 40., 0., 0.]))       # away from home
+    robot.q = dict(zip(JOINTS, [0., -30., 40., 0., 0.]))
     t = [0.]
     def clock():
         t[0] += .005
@@ -104,12 +104,12 @@ def test_servo_reset_cannot_retreat_and_just_stops():
     robot.bus.torque = 0
     with pytest.raises(RuntimeError, match='lost torque'):
         a._health_check(1.)
-    assert robot.q['shoulder_lift'] == -30        # never commanded
+    assert robot.q['shoulder_lift'] == -30
 
 def test_load_is_shed_as_voltage_sags():
-    a, robot, t = make_with_home(volts=47)          # 4.7 V: at the soft threshold
+    a, robot, t = make_with_home(volts=47)
     a._health_check(1.); assert a.load_scale == 1.
-    robot.bus.volts = 45; a._health_check(2.)       # 4.5 V: between soft and hard limit
+    robot.bus.volts = 45; a._health_check(2.)
     assert .3 <= a.load_scale < 1.
 
 
@@ -121,10 +121,10 @@ def test_gripper_step_shrinks_with_the_supply():
     sent = []
     robot.send_action = lambda act: (sent.append(act['gripper.pos']), act)[1]
     scales = []
-    for volts in (55, 45):                              # healthy supply, then a sagging one (4.5 V)
+    for volts in (55, 45):
         robot.bus.volts = volts; t[0] += .5
-        a.send(RobotCommand((.3, 0., .3), 0., 0., 0.0, t[0]))      # a fist: fully closed requested
+        a.send(RobotCommand((.3, 0., .3), 0., 0., 0.0, t[0]))
         scales.append(a.load_scale)
-    full, shed = 50 - sent[0], 50 - sent[1]            # the fake servo reports the gripper at 50%
+    full, shed = 50 - sent[0], 50 - sent[1]
     assert scales[0] == 1. and .3 <= scales[1] < 1.
     assert shed == pytest.approx(full * scales[1], abs=.01)

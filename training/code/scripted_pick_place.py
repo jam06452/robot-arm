@@ -1,4 +1,3 @@
-"""Scripted SO-101 pick and place. Run with --headless for validation."""
 from pathlib import Path
 import argparse
 import time
@@ -65,7 +64,6 @@ class Controller:
         self.data.qpos[table_joint+3:table_joint+7] = [np.cos(table_yaw/2),0,0,np.sin(table_yaw/2)]
         self.model.site("placement_target").pos[:2] = target
 
-        # Perception may supply estimates; true poses above are used only for reset/scoring.
         actual_target = target.copy()
         if observed_start is not None:
             start = np.asarray(observed_start)
@@ -83,7 +81,6 @@ class Controller:
             return point + grasp_offset * radial / np.linalg.norm(radial)
 
         q = np.zeros(6)
-        # Initialize in a clear, overhead pose before starting physics.
         q[:5] = command([*start,.12], q)
         q[5] = 1.
         self.data.qpos[self.qadr] = q

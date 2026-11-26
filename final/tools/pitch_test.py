@@ -1,5 +1,3 @@
-"""Sweep commanded gripper pitch at a fixed position and compare with what the arm does.
-Usage: SO101_CONFIG=so101.local.json PYTHONPATH=. python3 tools/pitch_test.py"""
 import time
 import numpy as np
 from so101_adapter import create_robot, JOINTS
@@ -13,7 +11,7 @@ try:
     print(f'home pitch {np.degrees(p0):.1f} deg')
     rows = []
     for target in np.r_[np.linspace(0, .4, 20), np.linspace(.4, -.4, 40), np.linspace(-.4, 0, 20)]:
-        for _ in range(14):                         # ~0.15 s per step at 100 Hz
+        for _ in range(14):
             a.send(RobotCommand((x, y, z), p0 + target, r, a.gripper_position(), time.monotonic()))
             time.sleep(.01)
         a._read()

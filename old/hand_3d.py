@@ -13,7 +13,6 @@ SMOOTHING_SECONDS = 0.12
 
 
 def palm_position_cm(hand, world_hand, width, height):
-    """Return approximate camera-space (x, y, z), or None without depth."""
     depth = main.estimate_distance_cm(hand, world_hand, width, height)
     if depth is None:
         return None
@@ -25,12 +24,6 @@ def palm_position_cm(hand, world_hand, width, height):
 
 
 class HandTracker3D:
-    """Frame callback exposing position_cm and displacement_cm.
-
-    on_position receives (position_cm, displacement_cm, timestamp) each frame.
-    Both positions are None when tracking or depth is unavailable. The origin
-    survives tracking loss; smoothing restarts on reacquisition.
-    """
 
     def __init__(self, on_position=None):
         self.on_position = on_position
@@ -70,7 +63,6 @@ class HandTracker3D:
 
 
 class HandGraph:
-    """Orthographic 3D graph; only this synthetic canvas is displayed."""
 
     def __init__(self, tracker):
         self.tracker = tracker
@@ -105,8 +97,6 @@ class HandGraph:
 
         s = self.span
         height_color = (120, 230, 140)
-        # A separate screen-space ruler makes height readable independently
-        # of the perspective-induced vertical movement of X and Z.
         cv2.rectangle(canvas, (790, 125), (950, 655), (38, 35, 30), -1)
         text("Y / HEIGHT", (803, 155), height_color, 0.55)
         cv2.line(canvas, (825, 180), (825, 640), height_color, 2)
@@ -129,7 +119,6 @@ class HandGraph:
         if position is not None:
             x, y, z = position
             ground = (x, 0, z)
-            # Connect the palm to its footprint on the X/Z plane.
             line(ground, position, height_color, 3)
             cv2.circle(canvas, project(ground), 9, height_color, 2)
             px, py = project(position)
@@ -140,8 +129,6 @@ class HandGraph:
             self.trail.append(position)
             for a, b in zip(self.trail, list(self.trail)[1:]):
                 line(a, b, (140, 110, 60), 2)
-            # World landmarks supply hand shape, while estimated camera depth
-            # supplies translation. Center shape on the same palm reference.
             world = result.hand_world_landmarks[0]
             center = np.mean([(world[i].x, world[i].y, world[i].z)
                               for i in PALM], axis=0)

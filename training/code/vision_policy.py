@@ -1,4 +1,3 @@
-"""Overhead RGB perception plus goal-conditioned manipulation in a broad workspace."""
 import argparse
 import contextlib
 import io
@@ -19,7 +18,6 @@ PARK = np.array([-1.5, -.5, .5, .5, 0., 1.])
 
 
 def sample(rng):
-    # Both objects use the same region; either may be on either side of the arm.
     for _ in range(1000):
         start, target = rng.uniform(LOW, HIGH, (2, 2))
         if np.linalg.norm(start-target) > .10:
@@ -130,7 +128,6 @@ def train(args):
 
 
 def locate(rgb, net):
-    # Only RGB enters the network. Calibration is fixed, not read from object state.
     with torch.no_grad():
         probabilities=net(torch.tensor(rgb.transpose(2,0,1).copy(),dtype=torch.float32)[None]/255).softmax(1)[0].numpy()
     positions=[]
@@ -151,7 +148,6 @@ def locate(rgb, net):
 
 
 def bank(args):
-    """Cache RGB-derived observations once; physics workers do not render."""
     torch.set_num_threads(2)
     state=torch.load(args.checkpoint,weights_only=True,map_location='cpu')
     net=network();net.load_state_dict(state['weights']);net.eval()
@@ -192,7 +188,6 @@ def evaluate(args):
                 seen_start,seen_target=locate(rgb,net)
                 row.update(predicted_start=seen_start.tolist(),predicted_target=seen_target.tolist(),
                            error_mm=(1000*np.linalg.norm(np.array([seen_start-start,seen_target-target]),axis=1)).tolist())
-                # Inference receives camera estimates; actual coordinates are only reset/scoring inputs.
                 with contextlib.redirect_stdout(io.StringIO()):
                     commands = None if motor is None else motor(np.r_[seen_start,seen_target])
                     success=c.run(start=start,target=target,observed_start=seen_start,observed_target=seen_target,policy=commands,motion_time_scale=1. if motor is None else motor_state.get('motion_time_scale',1.),table_yaw=table_yaw)

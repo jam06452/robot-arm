@@ -1,4 +1,3 @@
-"""Simulate the SO-101 and table; control the arm with the Actuator sliders."""
 from pathlib import Path
 
 import mujoco
@@ -14,7 +13,6 @@ def main() -> None:
         joint_id = model.actuator_trnid[actuator_id, 0]
         data.ctrl[actuator_id] = data.qpos[model.jnt_qposadr[joint_id]]
     mujoco.mj_forward(model, data)
-    # The standard viewer runs physics and provides pause, reset and speed controls.
     mujoco.viewer.launch(model=model, data=data)
 
 

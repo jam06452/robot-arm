@@ -1,4 +1,3 @@
-"""Camera preview process for teleop.py; streams landmarks as JSON lines."""
 
 import json
 

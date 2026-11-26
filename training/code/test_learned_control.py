@@ -1,4 +1,3 @@
-"""Run with graphics-session access: python3 -m unittest discover -s training/code -p test_learned_control.py"""
 import unittest
 from unittest.mock import patch, MagicMock
 import numpy as np

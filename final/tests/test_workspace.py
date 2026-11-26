@@ -27,9 +27,9 @@ def test_unreachable_targets_are_pulled_in_and_idempotent(ws):
     a, w = ws
     for p in ([.40, 0., .42], [.40, .25, .10], [.05, 0., .30], [.30, 0., -.10]):
         out, moved = w.clamp(p)
-        assert moved > .005                                 # it really was unreachable
+        assert moved > .005
         again, moved2 = w.clamp(out)
-        assert moved2 < 1e-9 and np.allclose(again, out)    # and the result is reachable
+        assert moved2 < 1e-9 and np.allclose(again, out)
 
 
 def test_minimum_height_and_pan_limit(ws):
@@ -37,20 +37,17 @@ def test_minimum_height_and_pan_limit(ws):
     out, _ = w.clamp([.30, 0., -.20])
     assert out[2] >= .02 - w.cell
     theta = lambda q: abs(np.arctan2(q[1] - w.axis[1], q[0] - w.axis[0]))
-    out, _ = w.clamp(w.axis.tolist() + [.3] and [w.axis[0] - .2, w.axis[1] + .2, .25])   # behind the base
+    out, _ = w.clamp(w.axis.tolist() + [.3] and [w.axis[0] - .2, w.axis[1] + .2, .25])
     assert theta(out) <= w.pan_limit + 1e-9
 
 
 def test_clamped_path_is_continuous_across_the_boundary(ws):
-    """Within the teleop command box (<= 40 cm forward, <= 42 cm high), crossing the reach boundary
-    must not make the target jump: on recorded commands the clamp never added more than 0.91 cm to a
-    step, and no frame exceeded a 1 cm excess."""
     a, w = ws
-    raw = [np.array([.34 + .0006 * i, 0., .30 + .0012 * i]) for i in range(100)]     # sweeps out of reach
+    raw = [np.array([.34 + .0006 * i, 0., .30 + .0012 * i]) for i in range(100)]
     path = [w.clamp(p)[0] for p in raw]
     excess = np.linalg.norm(np.diff(path, axis=0), axis=1) - np.linalg.norm(np.diff(raw, axis=0), axis=1)
     assert excess.max() < .01
-    assert any(w.clamp(p)[1] > .005 for p in raw)             # and the sweep really did leave the reach
+    assert any(w.clamp(p)[1] > .005 for p in raw)
 
 
 def test_ik_reaches_the_clamped_target(ws):
@@ -70,7 +67,7 @@ def test_warm_start_continues_from_the_previous_solution(ws):
     kw = dict(scratch=a.scratch, fixed={a.qids[3]: 0., a.qids[4]: 0.})
     first = solve_point_ik(a.model, a.data, a.site, a.joints[:3], [.30, 0., .25], **kw)
     nxt = solve_point_ik(a.model, a.data, a.site, a.joints[:3], [.305, 0., .25], start=first, **kw)
-    assert np.abs(np.degrees(nxt - first)).max() < 3         # a 5 mm move is a small joint change
+    assert np.abs(np.degrees(nxt - first)).max() < 3
 
 
 def make_adapter(**extra):
@@ -91,7 +88,7 @@ def test_adapter_clamps_unreachable_commands_and_reports_it():
     assert a.workspace is not None
     for _ in range(50):
         t[0] += .01
-        a.send(RobotCommand((.40, 0., .42), p0, r, .5, t[0]))      # far out and high: unreachable
+        a.send(RobotCommand((.40, 0., .42), p0, r, .5, t[0]))
     assert a.last_clamp_cm > 1
     a._read()
     tip = a.data.site_xpos[a.site]
@@ -109,8 +106,8 @@ def test_height_gains_are_computed_and_asymmetric_mapping_is_used():
     a, t = make_adapter()
     x, y, z, p0, r = a.home()
     down, up = a.height_gains
-    assert 1 <= up < down <= 6                  # home sits near the top of the reach
+    assert 1 <= up < down <= 6
     home = np.array([x, y, z]) * 100
     assert teleop_3d.map_displacement((0, 4, 0), home, a.height_gains)[2] == pytest.approx(home[2] + 4 * up)
     assert teleop_3d.map_displacement((0, -4, 0), home, a.height_gains)[2] == pytest.approx(home[2] - 4 * down)
-    assert teleop_3d.map_displacement((0, 4, 0), home, 4.0)[2] == pytest.approx(min(home[2] + 16, 42))   # scalar still works
+    assert teleop_3d.map_displacement((0, 4, 0), home, 4.0)[2] == pytest.approx(min(home[2] + 16, 42))

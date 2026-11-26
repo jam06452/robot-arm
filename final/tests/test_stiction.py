@@ -4,7 +4,6 @@ from so101_adapter import SO101Adapter, JOINTS
 from robot_adapter import RobotCommand
 
 class StictionServo:
-    """Moves toward each goal but stalls `band` degrees short, like a P-only servo."""
     is_connected = True
     is_calibrated = True
     def __init__(self, band=3.):
@@ -34,7 +33,7 @@ def test_homing_reaches_pose_despite_stiction():
         return t[0]
     a = SO101Adapter(config(), transport=StictionServo(), clock=clock)
     import so101_adapter; so101_adapter.sleep = lambda s: None
-    a.connect()   # raises 'Arm stopped before reaching' without the integrator
+    a.connect()
     goal = np.array([0, -40.1, 28.6, 0, 0])
     assert np.all(np.abs(a.measured - goal) <= 2.0)
 
@@ -61,7 +60,7 @@ def test_gripper_moves_with_home_and_cannot_fail_the_move():
             return {**super().get_observation(), 'gripper.pos': self.g}
         def send_action(self, a):
             super().send_action(a)
-            if 'gripper.pos' in a: self.g = max(a['gripper.pos'], 40.)   # blocked at 40 by an object
+            if 'gripper.pos' in a: self.g = max(a['gripper.pos'], 40.)
             return a
     t = [0.]
     def clock():
@@ -71,7 +70,7 @@ def test_gripper_moves_with_home_and_cannot_fail_the_move():
     c['home_joint_deg'] = dict(zip(JOINTS, [0, -50, 50, 0, 0]))
     a = SO101Adapter(c, transport=Gripper(), clock=clock)
     a.connect()
-    assert a.robot.g == 40.   # went toward 10, stopped on the object, move still succeeded
+    assert a.robot.g == 40.
 
 def test_close_does_not_mask_original_error_when_servos_vanish():
     class Dead(StictionServo):
@@ -79,12 +78,11 @@ def test_close_does_not_mask_original_error_when_servos_vanish():
             raise ConnectionError('Failed to disable torque: Operation timed out')
     a = SO101Adapter(config(), transport=Dead())
     a.connected = True
-    a.close()   # must not raise; the original connect error stays visible
+    a.close()
 
 def test_gravity_feedforward_cancels_sag():
-    """Servo sags by k*gravity torque; feedforward should remove most of it."""
     import so101_adapter; so101_adapter.sleep = lambda s: None
-    K = 4.0   # sag in degrees per N*m
+    K = 4.0
 
     class Sag(StictionServo):
         def __init__(self, adapter_ref):
@@ -92,7 +90,7 @@ def test_gravity_feedforward_cancels_sag():
         def send_action(self, a):
             ad = self.ref[0]
             tau = ad.data.qfrc_bias[ad.dofs]
-            for i, n in enumerate(JOINTS):          # arrives short by K*tau (SDK sign = +1)
+            for i, n in enumerate(JOINTS):
                 self.q[n] = a[n + '.pos'] - K * tau[i]
             return a
     def run(ff):
@@ -107,7 +105,7 @@ def test_gravity_feedforward_cancels_sag():
         a.connect()
         x, y, z, p, r = a.home()
         a.bias_limit = 0
-        so101_adapter.BIAS_LIMIT_DEG, old = 0.0, so101_adapter.BIAS_LIMIT_DEG   # isolate feedforward
+        so101_adapter.BIAS_LIMIT_DEG, old = 0.0, so101_adapter.BIAS_LIMIT_DEG
         try:
             for _ in range(400):
                 t[0] += .01

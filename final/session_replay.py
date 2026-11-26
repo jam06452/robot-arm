@@ -1,4 +1,3 @@
-"""Offline replay and analysis of recorded sessions (see session_log.py)."""
 from types import SimpleNamespace as P
 
 import numpy as np
@@ -13,13 +12,7 @@ def _hand(raw):
 
 
 def reprocess(records, tilt=None, roll=None, guard=None):
-    """Run recorded raw landmarks through the CURRENT tracking code.
-
-    Returns rows: dict(ts, displacement, closure, pitch, roll) after the fist guard, in the
-    order the teleop loop would see them. Pass different tilt/roll/guard objects to try
-    new algorithms on old data.
-    """
-    import teleop_3d as t          # heavy import (opencv/mediapipe), so only on demand
+    import teleop_3d as t
     tilt = tilt or t.ImageTilt()
     roll = roll or t.PalmRoll()
     guard = guard or FistGuard()
@@ -53,7 +46,6 @@ def _series(records, kind, field, index=None):
 
 
 def response(records, wrist_index=3, rate=20., max_lag=1.0):
-    """How the measured wrist followed the commanded tilt. Returns dict or None."""
     t_in, tilt = _series(records, 'cmd', 'rel_pitch')
     t_out, wrist = _series(records, 'robot', 'measured', wrist_index)
     if len(t_in) < 10 or len(t_out) < 10:
@@ -79,7 +71,6 @@ def response(records, wrist_index=3, rate=20., max_lag=1.0):
 
 
 def summarize(records):
-    """Plain-text diagnosis of a recording."""
     lines = []
     hands = [r for r in records if r['k'] == 'hand']
     seen = [r for r in hands if r['row'][0] is not None or r.get('raw')]
@@ -107,8 +98,6 @@ def summarize(records):
     if resp is None:
         lines.append('not enough overlapping command/robot data to measure the wrist response')
     else:
-        # Pitching up should lower the wrist angle in model terms (slope ~ -1); the sensor
-        # reading flips with joint_mapping's wrist sign.
         signs = [r['wrist_sign'] for r in records if r['k'] == 'robot' and r.get('wrist_sign')]
         aligned = resp['correlation'] * -(signs[0] if signs else 1.)
         verdict = ('wrist is NOT responding to tilt' if resp['wrist_std_deg'] < 1.
@@ -123,11 +112,6 @@ def summarize(records):
 
 
 def simulate_arm(records, config, wrist_index=3):
-    """Feed the recorded commands to a simulated arm with the current adapter code.
-
-    Starts from the first recorded joint reading. Returns arrays (t, predicted_target_deg)
-    so the wrist IK/tilt logic can be compared with what the real arm was told.
-    """
     import so101_adapter
     from robot_adapter import RobotCommand
     so101_adapter.sleep = lambda s: None
@@ -152,7 +136,7 @@ def simulate_arm(records, config, wrist_index=3):
     clock_now = [0.]
     adapter = so101_adapter.SO101Adapter(cfg, transport=Ideal(), clock=lambda: clock_now[0])
     adapter.connect()
-    home_pitch = adapter.home()[3]            # captures the neutral wrist angle, like teleop does
+    home_pitch = adapter.home()[3]
     adapter.pitch_ref = first.get('pitch_ref') or home_pitch
     ts, out = [], []
     for r in records:

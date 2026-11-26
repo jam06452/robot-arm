@@ -20,7 +20,6 @@ DISTANCE_SCALE = 1.0
 
 
 def estimate_distance_cm(hand, world_hand, width, height):
-    """Estimate camera depth from palm width; return None if unreliable."""
     focal = width / (2 * tan(radians(HORIZONTAL_FOV_DEG / 2)))
     palm_px = hypot((hand[5].x - hand[17].x) * width,
                     (hand[5].y - hand[17].y) * height)
@@ -39,7 +38,6 @@ def estimate_distance_cm(hand, world_hand, width, height):
 
 def open_feed(camera_index=0, on_frame=None, on_key=None,
               draw_landmarks=True, window_name="Hand tracker"):
-    """An on_frame callback may return a replacement display image."""
     weights = Path(__file__).with_name("hand_landmarker.task")
     options = mp.tasks.vision.HandLandmarkerOptions(
         base_options=mp.tasks.BaseOptions(model_asset_path=str(weights)),
@@ -55,7 +53,6 @@ def open_feed(camera_index=0, on_frame=None, on_key=None,
         raise RuntimeError(
             "Cannot open the Mac camera. Enable camera access for your terminal "
             "in System Settings > Privacy & Security > Camera.")
-    # The built-in MacBook Pro camera advertises a maximum of 30 FPS.
     camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
     camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
     camera.set(cv2.CAP_PROP_FPS, 30)

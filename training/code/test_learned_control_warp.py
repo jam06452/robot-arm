@@ -1,4 +1,3 @@
-"""CPU checks for the task math used by the CUDA Warp trainer."""
 import unittest
 from types import SimpleNamespace
 import numpy as np

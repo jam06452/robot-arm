@@ -1,5 +1,3 @@
-"""Closed-loop tracking test through SO101Adapter.send(): circle in the x-z plane.
-Usage: SO101_CONFIG=so101.local.json PYTHONPATH=. python3 tools/tracking_test.py [lead_deg ...]"""
 import sys, time
 import numpy as np
 from so101_adapter import create_robot
@@ -24,7 +22,7 @@ try:
                 goal = center + RADIUS * np.array([np.sin(w * t), 0, np.cos(w * t) - 1])
                 now = time.monotonic()
                 a.send(RobotCommand(tuple(goal), pitch, roll, a.gripper_position(), now))
-                real = a.data.site_xpos[a.site].copy()          # FK of encoders from last _read
+                real = a.data.site_xpos[a.site].copy()
                 errs.append(np.linalg.norm(real - goal) * 100)
                 time.sleep(.01)
             e = np.array(errs)

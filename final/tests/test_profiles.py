@@ -6,12 +6,12 @@ def test_nested_merge_keeps_unrelated_joint_settings():
     base = {'servo_gains': {'elbow_flex': {'p': 32, 'i': 0}, 'gripper': {'p': 32}}, 'a': 1}
     out = merge_config(base, {'servo_gains': {'elbow_flex': {'p': 24}}, 'a': 2})
     assert out == {'servo_gains': {'elbow_flex': {'p': 24, 'i': 0}, 'gripper': {'p': 32}}, 'a': 2}
-    assert base['servo_gains']['elbow_flex']['p'] == 32           # not mutated
+    assert base['servo_gains']['elbow_flex']['p'] == 32
 
 @pytest.mark.parametrize('name', ['safe', 'fast'])
 def test_shipped_profiles_build_a_valid_adapter(name):
     adapter = SO101Adapter(load_config('so101.example.json', name))
-    assert adapter.motion_limits is True            # both profiles limit the structural joints
+    assert adapter.motion_limits is True
 
 def test_safe_profile_is_gentler_than_fast():
     safe = SO101Adapter(load_config('so101.example.json', 'safe'))

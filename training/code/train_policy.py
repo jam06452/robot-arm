@@ -1,4 +1,3 @@
-"""Learn eight arm waypoints from randomized successful physics demonstrations."""
 import argparse
 import contextlib
 import io

@@ -1,42 +1,3 @@
-"""RTX PRO 6000 CUDA variant; see ../RTX_PRO_6000.md.
-
-Closed-loop RGB + proprioception PPO. No demonstrations, IK or motion phases.
-
-Reward policy
-  Potential-based shaping, r = 0.99 * phi(s') - phi(s) - 0.001 + 20 * success, so shaping can't change
-  which policy is optimal. Three reward modes:
-
-  --reward original: phi = reach + lift + 2 * near
-      reach = exp(-20 * |jaw midpoint - (object + 1.6 cm)|)      pull the gripper to the object
-      lift  = clip(object height / 6 cm, 0, 1)                    raise the object
-      near  = exp(-15 * |object xy - target xy|)                  carry it to the target
-  --reward staged  : phi = reach + 2 * lift + (3 if lifted before else 0.5) * near
-                     (stops "push the object to the target without ever lifting it" being the best plan)
-  --reward grasp   : (default for new runs) wide + narrow kernels so there is gradient from anywhere in the
-                     workspace, a contact-based grasp term (jaws touching the object, gated by reach), and
-                     after the first lift a place term that pays for carrying AND lowering at the target:
-        before first lift: phi = reach + 1.5 * grasp + 3 * lift + 0.2 * near
-        after first lift : phi = reach + 1.5 * grasp + 3 + 4 * near + 4 * near * (1 - lift)
-        reach = 0.5 exp(-4 d) + 0.5 exp(-30 d)   near = 0.5 exp(-4 d) + 0.5 exp(-25 d)
-
-  Success (+20, episode ends) = lifted at some point, every object vertex inside +-tolerance of the
-  target in xy, upright, resting on the table, touching no robot part, and still, for 10 steps in a row.
-  --tol-start > 0.04 starts with a looser tolerance and tightens it (x0.85) whenever the recent
-  success rate passes 30%, down to the real 0.04.
-
-Architecture
-  * Workers are torch-free: each owns one MuJoCo environment and a numpy copy of the policy, runs a full
-    rollout locally and writes samples into shared memory. That removes per-step IPC and the ~hundreds
-    of MB torch costs per process.
-  * The learner publishes weights into shared memory; workers copy them at the start of a rollout.
-  * --overlap collects rollout k+1 while the learner trains on rollout k (one update of staleness; PPO's
-    stored behaviour log-probs keep the ratio correct).
-  * The critic can see privileged state (object pose, target, jaw position); the actor only sees RGB
-    and joint state.
-  * The log reports lifted=<episodes that were ever lifted>/<episodes>, grasp=<mean jaw-contact score>
-    and unstable=<physics blow-ups MuJoCo auto-reset; those episodes are ended with reward -1>.
-    It should stay at 0; if not, see --fast-physics.
-"""
 import argparse
 import inspect
 import math
@@ -49,14 +10,11 @@ from multiprocessing import shared_memory
 from multiprocessing.connection import wait as wait_connections
 from pathlib import Path
 
-# Workers must be strictly single-threaded: BLAS/Accelerate threads inside many workers oversubscribe the
-# CPU. Must be set before numpy is imported.
 if mp.current_process().name.startswith('ppo-worker'):
     for _var in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUMTHREADS',
                  'NUMEXPR_NUM_THREADS'):
         os.environ[_var] = '1'
 
-# Headless NVIDIA rendering on the remote Linux machine. Override for desktop use.
 if sys.platform.startswith('linux'):
     os.environ.setdefault('MUJOCO_GL', 'egl')
 
@@ -64,13 +22,12 @@ import numpy as np
 import mujoco
 from numpy.lib.stride_tricks import sliding_window_view
 
-# Workers are spawned and re-import this file. They never need torch, so skip it there.
 IS_WORKER = mp.current_process().name.startswith('ppo-worker')
 if not IS_WORKER:
     import torch
     from torch import nn
     from torch.distributions import Distribution, Normal
-    Distribution.set_default_validate_args(False)  # argument validation costs time on every call
+    Distribution.set_default_validate_args(False)
 
 ROOT = Path(__file__).resolve().parent.parent
 ACTIONS = 6
@@ -78,14 +35,10 @@ PROPRIO = 3 * ACTIONS
 PRIV = 22
 TOLERANCE = .04
 HALF_LOG_2PI = .5 * math.log(2 * math.pi)
-STATS = 5  # episodes, successes, ever-lifted episodes, summed grasp score, unstable physics resets
+STATS = 5
 
 
-# ----------------------------------------------------------------------------------------------
-# Environment
-# ----------------------------------------------------------------------------------------------
 def apply_physics(model, timestep=None, fast=False):
-    """Optional speed/accuracy trade-offs. Both are opt-in because they change the dynamics."""
     if timestep:
         model.opt.timestep = timestep
     if fast:
@@ -95,7 +48,6 @@ def apply_physics(model, timestep=None, fast=False):
 
 
 def hull_vertices(model, mesh):
-    """Vertices of the mesh's convex hull (same xy extremes as the full mesh, far fewer points)."""
     first, count = int(model.mesh_vertadr[mesh]), int(model.mesh_vertnum[mesh])
     vertices = model.mesh_vert[first:first + count].copy()
     try:
@@ -108,7 +60,6 @@ def hull_vertices(model, mesh):
         if n < 4 or ids.min() < 0 or ids.max() >= count:
             return vertices
         hull = vertices[ids]
-        # Sanity check: the hull must have the same bounding box as the full vertex set.
         if np.allclose(hull.min(0), vertices.min(0)) and np.allclose(hull.max(0), vertices.max(0)):
             return hull
     except Exception:
@@ -117,7 +68,6 @@ def hull_vertices(model, mesh):
 
 
 def check_task():
-    """Print the object's footprint and resting height: success is impossible if either is off."""
     model = mujoco.MjModel.from_xml_path(str(ROOT / 'assets/robot_table.xml'))
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
@@ -134,8 +84,6 @@ def check_task():
     if best > 2 * TOLERANCE:
         print('WARNING: the object is larger than the success square, so placement can never succeed at the '
               'final tolerance. Increase the 0.04 tolerance or use a smaller object.', flush=True)
-    # Resting height: the success test requires abs(body z) < 3 mm, which only works if the body origin
-    # sits at table height when the object rests on the table.
     object_q = int(model.joint('table_free').qposadr[0])
     data.qpos[object_q:object_q + 2] = (.23, 0.)
     mujoco.mj_forward(model, data)
@@ -150,7 +98,6 @@ def check_task():
 
 
 class Environment:
-    """Observations are (HWC uint8 frame, float32 proprio). Both arrays are reused between calls."""
 
     def __init__(self, seed=0, horizon=400, render_quality="fast", size=64, physics=None,
                  reward='grasp', tolerance=TOLERANCE):
@@ -190,15 +137,13 @@ class Environment:
         mesh = int(self.model.geom('table').dataid[0])
         self.vertices = hull_vertices(self.model, mesh)
 
-        # Cached views: the string lookups are surprisingly expensive when done every step.
         self.obj = self.data.body('table_object')
         self.table = self.data.geom('table')
         self.jaw1 = self.data.geom('fixed_jaw_sph_tip1')
         self.jaw2 = self.data.geom('moving_jaw_sph_tip1')
         self.target_site = self.model.site('placement_target')
-        self.table_geom = self.model.geom('table').id  # NB: the geom called 'table' is the manipulated object
+        self.table_geom = self.model.geom('table').id
         self.non_world_geom = self.model.geom_bodyid != 0
-        # Bodies of the two jaws, used by the grasp-contact reward term.
         self.jaw_bodies = (int(self.model.geom_bodyid[self.model.geom('fixed_jaw_sph_tip1').id]),
                            int(self.model.geom_bodyid[self.model.geom('moving_jaw_sph_tip1').id]))
         self.lift_offset = np.array([0., 0., .016])
@@ -221,7 +166,6 @@ class Environment:
         return self.frame, p
 
     def privileged(self):
-        """Critic-only state: object pose/velocity, target, jaw position, lifted flag, time fraction."""
         p = self.priv
         hand = (self.jaw1.xpos + self.jaw2.xpos) / 2
         p[0:3] = self.obj.xpos * 5
@@ -235,7 +179,6 @@ class Environment:
 
     def reset(self):
         mujoco.mj_resetData(self.model, self.data)
-        # Initial conditions only; no commanded startup motion.
         pose = np.array([-1.5, -.5, .5, .5, 0., 1.])
         self.data.qpos[self.qa] = pose
         self.data.ctrl[:] = pose
@@ -255,7 +198,6 @@ class Environment:
         return self.observe()
 
     def grasp(self):
-        """0, 0.5 or 1: how many of the two jaw bodies are touching the object right now."""
         c = self.data.contact
         g1, g2 = c.geom1, c.geom2
         mask = (g1 == self.table_geom) | (g2 == self.table_geom)
@@ -277,38 +219,30 @@ class Environment:
         if self.reward_mode == 'original':
             return math.exp(-20 * d_obj) + lift + 2 * math.exp(-15 * d_tgt)
         if self.reward_mode == 'staged':
-            # carrying toward the target is only worth a lot after the object has been lifted once
             return (math.exp(-20 * d_obj) + 2 * lift
                     + (3. if self.lifted else .5) * math.exp(-15 * d_tgt))
 
-        # 'grasp': wide kernel = gradient from anywhere in the workspace, narrow kernel = precision.
         reach = .5 * math.exp(-4 * d_obj) + .5 * math.exp(-30 * d_obj)
         near = .5 * math.exp(-4 * d_tgt) + .5 * math.exp(-25 * d_tgt)
         self.last_grasp = self.grasp()
-        grasp = self.last_grasp * reach  # only counts when the hand is actually at the object
+        grasp = self.last_grasp * reach
         if not self.lifted:
             return reach + 1.5 * grasp + 3 * lift + .2 * near
-        # After the first lift, height no longer pays; carrying, then lowering over the target, does.
         return reach + 1.5 * grasp + 3. + 4 * near + 4 * near * (1 - lift)
 
     def step(self, raw_action):
-        """Advance physics only. Returns (reward, done, success); call observe() or reset() after."""
         d = self.data
-        # Bounded target increments, identical semantics for arm and gripper.
         np.clip(d.ctrl + .10 * np.tanh(raw_action), self.low, self.high, out=d.ctrl)
         t0 = d.time
         mujoco.mj_step(self.model, d, nstep=self.frame_skip)
         self.steps += 1
         if d.time < t0 + self.frame_skip * self.model.opt.timestep - 1e-9:
-            # MuJoCo hit a bad QACC and silently reset the state mid-step. Discard the transition so a
-            # glitched object (flung, teleported) can never count as a lift or a success.
             self.unstable_resets += 1
             return -1., True, False
         obj = self.obj
         if obj.xpos[2] > .05:
             self.lifted = True
         placed = False
-        # Cheapest tests first; the expensive ones only run when everything before them passed.
         if (self.lifted and obj.xmat[8] > .98 and abs(obj.xpos[2]) < .003
                 and np.linalg.norm(d.qvel[self.object_v:self.object_v + 6]) < .01):
             R = self.table.xmat.reshape(3, 3)
@@ -324,7 +258,6 @@ class Environment:
         potential = self.potential()
         reward = .99 * potential - self.previous_potential - .001 + 20 * success
         self.previous_potential = potential
-        # Fixed-horizon episodes are terminal task failures, not rollout truncations.
         done = success or self.steps >= self.horizon
         return float(reward), bool(done), bool(success)
 
@@ -332,9 +265,6 @@ class Environment:
         self.renderer.close()
 
 
-# ----------------------------------------------------------------------------------------------
-# Torch-free policy for the workers (mirrors Policy.forward exactly; verified at startup)
-# ----------------------------------------------------------------------------------------------
 class NumpyPolicy:
     def __init__(self, layout, size, privileged, seed):
         self.layout, self.privileged = layout, privileged
@@ -346,7 +276,6 @@ class NumpyPolicy:
         self.flat = np.empty(32 * side * side + PROPRIO, dtype=np.float32)
 
     def load(self, flat):
-        """Copy a flat float32 weight vector (named_parameters order) into private arrays."""
         p, offset = {}, 0
         for name, shape in self.layout:
             n = int(np.prod(shape))
@@ -357,10 +286,8 @@ class NumpyPolicy:
             w = p[f'vision.{i}.weight']
             mat = np.ascontiguousarray(w.reshape(w.shape[0], -1).T)
             if i == 0:
-                mat = mat * np.float32(1 / 255)  # fold the uint8 -> [0, 1] scaling into the first conv
+                mat = mat * np.float32(1 / 255)
             self.convs.append((mat, p[f'vision.{i}.bias'], w.shape[2:]))
-        # Fold CHW -> HWC feature ordering into the weights once per rollout.
-        # This avoids transposing and concatenating activations at every control step.
         trunk = p['trunk.0.weight']
         vision = trunk[:, :-PROPRIO].reshape(128, 32, self.side, self.side)
         weights = np.empty_like(trunk)
@@ -375,9 +302,9 @@ class NumpyPolicy:
             self.critic = [(p['critic.weight'], p['critic.bias'])]
 
     def features(self, frame, proprio):
-        x = frame.astype(np.float32)  # HWC, 0..255 (scaling is folded into conv 0)
+        x = frame.astype(np.float32)
         for weights, bias, (kh, kw) in self.convs:
-            windows = sliding_window_view(x, (kh, kw), axis=(0, 1))[::2, ::2]  # (oh, ow, C, kh, kw)
+            windows = sliding_window_view(x, (kh, kw), axis=(0, 1))[::2, ::2]
             oh, ow = windows.shape[:2]
             x = windows.reshape(oh * ow, -1) @ weights
             x += bias
@@ -413,11 +340,7 @@ class NumpyPolicy:
         return self.value(self.features(frame, proprio), priv)
 
 
-# ----------------------------------------------------------------------------------------------
-# Shared memory
-# ----------------------------------------------------------------------------------------------
 class SharedArrays:
-    """Named numpy views over a single POSIX shared-memory block."""
 
     def __init__(self, spec, name=None):
         self.layout, offset = {}, 0
@@ -431,7 +354,7 @@ class SharedArrays:
             self.shm = shared_memory.SharedMemory(create=True, size=max(offset, 64))
         else:
             try:
-                self.shm = shared_memory.SharedMemory(name=name, track=False)  # Python 3.13+
+                self.shm = shared_memory.SharedMemory(name=name, track=False)
             except TypeError:
                 self.shm = shared_memory.SharedMemory(name=name)
         self.name = self.shm.name
@@ -446,7 +369,7 @@ class SharedArrays:
         try:
             self.shm.close()
         except BufferError:
-            pass  # a view is still alive; the mapping is released at process exit
+            pass
         if self.owner:
             try:
                 self.shm.unlink()
@@ -469,15 +392,14 @@ def rollout_spec(slots, envs, steps, size, parameter_count, snapshot_size):
         'rewards': (np.float32, (slots, envs, steps)),
         'dones': (np.bool_, (slots, envs, steps)),
         'bootstrap': (np.float32, (slots, envs)),
-        'stats': (np.float64, (slots, envs, STATS)),  # episodes, wins, lifted episodes, grasp sum, unstable
+        'stats': (np.float64, (slots, envs, STATS)),
         'weights': (np.float32, (parameter_count,)),
-        'curriculum': (np.float64, (2,)),  # [success tolerance, unused]
+        'curriculum': (np.float64, (2,)),
         'snapshot': (np.float64, (max(snapshot_size, 1),)),
     }
 
 
 def generalized_advantages(rewards, dones, values, bootstrap):
-    """Numpy [E, T] arrays; never propagates across environments or terminals."""
     advantages = np.zeros_like(values)
     gae = np.zeros_like(bootstrap)
     next_value = bootstrap
@@ -490,9 +412,6 @@ def generalized_advantages(rewards, dones, values, bootstrap):
     return advantages
 
 
-# ----------------------------------------------------------------------------------------------
-# Torch policy (learner only)
-# ----------------------------------------------------------------------------------------------
 if not IS_WORKER:
     class Policy(nn.Module):
         def __init__(self, size=64, privileged=False):
@@ -508,7 +427,7 @@ if not IS_WORKER:
                                         nn.Conv2d(32, 32, 3, 2), nn.ReLU(), nn.Flatten())
             self.trunk = nn.Sequential(nn.Linear(32 * side * side + PROPRIO, 128), nn.Tanh())
             self.actor = nn.Linear(128, ACTIONS)
-            if privileged:  # asymmetric critic: image features + privileged simulator state
+            if privileged:
                 self.critic = nn.Sequential(nn.Linear(128 + PRIV, 128), nn.Tanh(), nn.Linear(128, 1))
             else:
                 self.critic = nn.Linear(128, 1)
@@ -517,7 +436,6 @@ if not IS_WORKER:
             nn.init.zeros_(self.actor.bias)
 
         def forward(self, rgb, proprio, priv=None):
-            """rgb: uint8 [N, H, W, 3]; proprio: float32 [N, PROPRIO]; priv: float32 [N, PRIV] or None."""
             image = rgb.permute(0, 3, 1, 2).float().contiguous(memory_format=torch.channels_last) / 255
             features = self.trunk(torch.cat([self.vision(image), proprio], dim=-1))
             dist = Normal(self.actor(features), self.log_std.clamp(-5, 1).exp())
@@ -528,7 +446,6 @@ if not IS_WORKER:
 
 
     def verify_numpy_policy(net, size, privileged):
-        """The workers' numpy forward pass must match torch; refuse to train if it doesn't."""
         import copy
         check = copy.deepcopy(net).cpu()
         gen = torch.Generator().manual_seed(0)
@@ -553,11 +470,7 @@ if not IS_WORKER:
                 raise RuntimeError(f'numpy policy mismatch on {name}: max error {np.abs(a - b).max():.2e}')
 
 
-# ----------------------------------------------------------------------------------------------
-# Rollout workers
-# ----------------------------------------------------------------------------------------------
 def rollout_worker(connection, index, shm_name, spec, config):
-    """Owns MuJoCo, graphics state and a numpy policy copy inside a spawned process."""
     env = shared = None
     try:
         shared = SharedArrays(spec, shm_name)
@@ -570,7 +483,7 @@ def rollout_worker(connection, index, shm_name, spec, config):
         snapshot = shared['snapshot'] if (config['watch'] and index == 0) else None
 
         def reset():
-            env.tolerance = float(curriculum[0])  # curriculum: tightened by the learner as success improves
+            env.tolerance = float(curriculum[0])
             return env.reset()
 
         def gpu_infer(frame, proprio, priv):
@@ -618,7 +531,7 @@ def rollout_worker(connection, index, shm_name, spec, config):
                     episodes += 1
                     wins += success
                     lifted_episodes += env.lifted
-                    frame, proprio = reset()  # renders once; no wasted terminal render
+                    frame, proprio = reset()
                 else:
                     frame, proprio = env.observe()
                 priv = env.privileged()
@@ -656,7 +569,7 @@ class RolloutWorkers:
     def __init__(self, count, spec, config):
         self.shared = SharedArrays(spec)
         self.connections, self.processes, self.pending = [], [], set()
-        context = mp.get_context('spawn')  # Never fork an initialized Metal/OpenGL runtime.
+        context = mp.get_context('spawn')
         try:
             for index in range(count):
                 parent, child = context.Pipe()
@@ -676,7 +589,6 @@ class RolloutWorkers:
         self.pending = set(range(len(self.connections)))
 
     def wait(self, pump=None, timeout=600):
-        """Block until every worker finished its rollout; call pump() (viewer refresh) while waiting."""
         lookup = {id(c): i for i, c in enumerate(self.connections)}
         last_progress = time.monotonic()
         while self.pending:
@@ -714,7 +626,6 @@ class RolloutWorkers:
 
 
 class GPUActorWorkers(RolloutWorkers):
-    """One batched policy call per control step; workers only simulate and render."""
     def __init__(self, count, spec, config, net, device):
         self.net, self.device = net, device
         self.privileged = config['privileged']
@@ -751,7 +662,6 @@ class GPUActorWorkers(RolloutWorkers):
                 q = torch.from_numpy(data['live_proprio']).to(self.device)
                 u = torch.from_numpy(data['live_priv']).to(self.device) if self.privileged else None
                 dist, value = self.net(x, q, u)
-                # Generate noise on CPU to avoid backend-specific random operator gaps.
                 noise = torch.randn_like(dist.mean)
                 action = dist.mean + dist.stddev * noise
                 logp = dist.log_prob(action).sum(-1)
@@ -764,14 +674,13 @@ class GPUActorWorkers(RolloutWorkers):
 
 
 class TrainingViewer:
-    """Read-only mirror of worker zero's shared snapshot, never a second policy rollout."""
 
     def __init__(self):
         import mujoco.viewer
         self.model = mujoco.MjModel.from_xml_path(str(ROOT / 'assets/robot_table.xml'))
         self.data = mujoco.MjData(self.model)
         self.sizes = (self.model.nq, self.model.nv, self.model.nu)
-        self.snapshot_size = sum(self.sizes) + 4  # + time, target xy, valid flag
+        self.snapshot_size = sum(self.sizes) + 4
         self.handle = mujoco.viewer.launch_passive(self.model, self.data)
         with self.handle.lock():
             self.handle.cam.lookat[:] = [.20, 0., .08]
@@ -800,9 +709,6 @@ class TrainingViewer:
         self.handle.close()
 
 
-# ----------------------------------------------------------------------------------------------
-# Train / evaluate
-# ----------------------------------------------------------------------------------------------
 def save_checkpoint(args, net, optimizer, update, settings, tolerance):
     args.checkpoint.parent.mkdir(parents=True, exist_ok=True)
     temporary = args.checkpoint.with_suffix('.tmp')
@@ -818,7 +724,7 @@ def save_checkpoint(args, net, optimizer, update, settings, tolerance):
 
 def evaluate(args, net, settings):
     env = Environment(args.seed, args.horizon, settings['quality'], settings['size'], settings['physics'],
-                      settings['reward'])  # always judged at the real tolerance
+                      settings['reward'])
     try:
         frame, proprio = env.reset()
         wins = 0
@@ -853,8 +759,6 @@ def train(args, net, optimizer, device, first, settings, overlap):
                   layout=[(name, tuple(p.shape)) for name, p in net.named_parameters()])
     slots = 2 if overlap else 1
     spec = rollout_spec(slots, envs, steps, size, parameter_count, viewer.snapshot_size if viewer else 0)
-    # Reserve RAM for the OS, learner and per-worker MuJoCo model/renderer.
-    # This is a conservative estimate, not a guarantee of peak RSS.
     shared_bytes = sum(((int(np.prod(shape)) * np.dtype(dtype).itemsize + 63) // 64) * 64
                        for dtype, shape in spec.values())
     estimated = shared_bytes + envs * 512 * 1024**2 + 4 * 1024**3
@@ -907,7 +811,6 @@ def train(args, net, optimizer, device, first, settings, overlap):
                 optimizer.step()
                 if pump:
                     pump()
-        # One host sync per update instead of one per minibatch.
         if not torch.isfinite(loss):
             raise RuntimeError('Non-finite training loss')
         result = loss.item()
@@ -925,7 +828,7 @@ def train(args, net, optimizer, device, first, settings, overlap):
             nxt = (k + 1) % slots
             more = k + 1 < args.updates
             if overlap and more:
-                workers.start(nxt)  # collect the next rollout while we train on this one
+                workers.start(nxt)
             learn_started = time.perf_counter()
             loss = learn(slot)
             learn_seconds = time.perf_counter() - learn_started
@@ -934,7 +837,7 @@ def train(args, net, optimizer, device, first, settings, overlap):
             history = (history + [(episodes, wins)])[-5:]
             seen, won = sum(h[0] for h in history), sum(h[1] for h in history)
             if tolerance > TOLERANCE + 1e-9 and seen >= 20 and won / seen >= .3:
-                tolerance = max(TOLERANCE, tolerance * .85)  # curriculum: tighten the success box
+                tolerance = max(TOLERANCE, tolerance * .85)
                 data['curriculum'][0] = tolerance
                 history = []
             wait_started = time.perf_counter()
@@ -950,7 +853,6 @@ def train(args, net, optimizer, device, first, settings, overlap):
             if update % args.save_every == 0 or not more:
                 save_checkpoint(args, net, optimizer, update, settings, tolerance)
             now = time.perf_counter()
-            # Final update has no next rollout wait: exclude it from throughput.
             rate = total / (now - previous) if more else float('nan')
             print(f'Update {update}: reward={mean_reward:.4f} '
                   f'successes={int(wins)}/{int(episodes)} lifted={int(lifted)}/{int(episodes)} '
@@ -968,7 +870,6 @@ def train(args, net, optimizer, device, first, settings, overlap):
 
 
 def benchmark(args, device, settings, overlap):
-    """Short timed runs to find the fastest worker count (and overlap setting) on this machine."""
     import copy
     import statistics
     import tempfile
@@ -982,7 +883,7 @@ def benchmark(args, device, settings, overlap):
         run.envs, run.updates, run.viewer, run.checkpoint = envs, 4, False, scratch
         net = Policy(size, settings['privileged']).to(device)
         rates = train(run, net, torch.optim.Adam(net.parameters(), lr=args.lr, fused=(device == 'cuda')), device, 0, settings, mode)
-        rate = statistics.median(rates[1:] or rates)  # first update still warms up
+        rate = statistics.median(rates[1:] or rates)
         print(f'>>> envs={envs} overlap={mode}: {rate:.0f} steps/s', flush=True)
         return rate
 

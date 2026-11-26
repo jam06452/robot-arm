@@ -1,10 +1,3 @@
-"""Cartesian robot API: base-frame metres, radians, gripper 0=closed/1=open.
-
-Timestamps use time.monotonic(). Hardware implementations own IK, calibration,
-actuator limits, and a device watchdog. update() services transport; send()
-sets targets without waiting for motion completion. home() reads the initial
-pose without moving the robot. close() must stop command streaming safely.
-"""
 from dataclasses import dataclass
 from math import isfinite
 from typing import Protocol, runtime_checkable
@@ -34,7 +27,6 @@ class RobotAdapter(Protocol):
     def close(self) -> None: ...
 
 class JsonLineAdapter:
-    """Output bridge; receiver must implement IK and a stale-command watchdog."""
     def __init__(self, home, stream=None):
         import sys
         self.stream = stream or sys.stdout

@@ -12,7 +12,6 @@ FIST_FILTER_BETA = 0.5
 
 
 class OneEuroFilter:
-    """Smooth a scalar while allowing faster changes to pass through."""
 
     def __init__(self, min_cutoff=1.0, beta=0.0, derivative_cutoff=1.0):
         self.min_cutoff = min_cutoff
@@ -53,22 +52,12 @@ class OneEuroFilter:
 
 
 def hand_controls(hand, world_hand, width, height):
-    """Wrist as screen X/Y offsets, plus optional depth in centimetres.
-
-    Screen offsets are independent of depth, so a bad depth estimate cannot
-    move the sideways or height controls.
-    """
     centre_x = hand[0].x - 0.5
     centre_y = 0.5 - hand[0].y
     return centre_x, centre_y, estimate_distance_cm(hand, world_hand, width, height)
 
 
 def fist_closed_fraction(world_hand):
-    """Mean 3D PIP bend of the four fingers: straight=0, fist=1.
-
-    Thumb position does not affect closure. Angles are independent of hand
-    size, camera distance and palm orientation.
-    """
     curls = []
     for mcp, pip, dip in ((5, 6, 7), (9, 10, 11), (13, 14, 15), (17, 18, 19)):
         a, b, c = world_hand[mcp], world_hand[pip], world_hand[dip]
@@ -83,7 +72,6 @@ def fist_closed_fraction(world_hand):
 
 
 def palm_roll_rad(world_hand):
-    """Twist of the 3D index-to-pinky knuckle bar toward/away from camera."""
     dx = world_hand[17].x - world_hand[5].x
     dz = world_hand[17].z - world_hand[5].z
     if hypot(dx, dz) < 0.025:
@@ -92,11 +80,6 @@ def palm_roll_rad(world_hand):
 
 
 def hand_pitch_rad(world_hand):
-    """Elevation of wrist-to-knuckle direction, independent of finger curl.
-
-    MediaPipe world Y increases downward. Use metric XYZ to avoid image
-    aspect distortion and foreshortening; positive elevation means up.
-    """
     wrist = world_hand[0]
     knuckles = [world_hand[i] for i in (5, 9, 13, 17)]
     dx = sum(p.x for p in knuckles) / 4 - wrist.x
@@ -108,7 +91,6 @@ def hand_pitch_rad(world_hand):
 
 
 def open_feed(camera_index=0, on_hand=None, on_command=None):
-    """Open tracking with processed readings and rehome/resume controls."""
     position_filters = [OneEuroFilter(FILTER_MIN_CUTOFF_HZ, POSITION_FILTER_BETA)
                         for _ in range(3)]
     pitch_filter = OneEuroFilter(1.5, 1.0)
@@ -202,7 +184,6 @@ def open_feed(camera_index=0, on_hand=None, on_command=None):
 
 
 def print_readings(position, closure, roll, pitch):
-    """Print the same readings passed to an on_hand callback."""
     print(f"wrist_xy_depth_cm={position} fist_closure={closure:.3f} "
           f"palm_roll_rad={roll} hand_pitch_rad={pitch}", flush=True)
 

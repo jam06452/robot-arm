@@ -9,7 +9,7 @@ def find(results, fragment):
     return [(l, t) for t, l in results.items() if fragment in t]
 
 def good():
-    c = config(); c['port'] = __file__          # any existing path stands in for the port
+    c = config(); c['port'] = __file__
     c['home_joint_deg'] = {'shoulder_pan': 0, 'shoulder_lift': -60, 'elbow_flex': 60, 'wrist_flex': 0, 'wrist_roll': 0}
     c['min_voltage_v'] = 4.2
     return c

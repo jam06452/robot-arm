@@ -1,4 +1,3 @@
-"""Render the Warp trainer's overhead and oblique cameras locally with MuJoCo CPU rendering."""
 from pathlib import Path
 
 import mujoco
@@ -15,7 +14,6 @@ model.vis.global_.offwidth = SIZE
 model.vis.global_.offheight = SIZE
 data = mujoco.MjData(model)
 
-# Match the trainer's initial robot pose and place the object in the workspace.
 joints = model.actuator_trnid[:, 0]
 qadr = model.jnt_qposadr[joints]
 pose = np.array([-1.5, -.5, .5, .5, 0., 1.])

@@ -1,30 +1,20 @@
-"""Measure gravity sag per joint to set gravity_ff_deg_per_nm.
-
-At several arm poses, each of shoulder_lift / elbow_flex / wrist_flex is approached to the same
-hold goal from above and from below using plain goals (no feedforward, no integrator). The
-mean steady error of the two approaches cancels stiction and leaves the sag, which is fitted
-against the model's gravity torque. Uses the servo gains in the config, so recalibrate if
-they change. Moves the arm a few degrees around the tracking-start pose: keep clear.
-Usage: SO101_CONFIG=so101.local.json PYTHONPATH=. python3 tools/calibrate_gravity.py
-"""
 import time
 import numpy as np
 from so101_adapter import create_robot, JOINTS
 
 POSES = [(-40.1, 28.6, 0.), (-55., 12., 0.), (-25., 45., 0.), (-40.1, 28.6, 30.), (-40.1, 28.6, -30.)]
-TEST = (1, 2, 3)      # shoulder_lift, elbow_flex, wrist_flex indices in JOINTS
-APPROACH = 8.         # degrees of approach offset
-LIMIT = 2.            # max goal distance from the measured angle per cycle
+TEST = (1, 2, 3)
+APPROACH = 8.
+LIMIT = 2.
 
 a = create_robot()
-a.motion_limits = True        # gentle approach moves
+a.motion_limits = True
 
 
 volts_min = [9.9]
 
 
 def drive(goal, seconds, record_last=0.):
-    """Step toward goal with plain goals; return mean (goal - measured) over the last record_last s."""
     samples, end = [], time.monotonic() + seconds
     while time.monotonic() < end:
         a._read()
@@ -57,8 +47,8 @@ try:
                 err = drive(base, 1.6, record_last=.6)
                 a._read()
                 tau = a.data.qfrc_bias[a.dofs[j]]
-                errs[direction] = a.sign[j] * err[j]        # model-axis degrees
-            sag = (errs[+1] + errs[-1]) / 2                  # stiction cancels
+                errs[direction] = a.sign[j] * err[j]
+            sag = (errs[+1] + errs[-1]) / 2
             stick = (errs[-1] - errs[+1]) / 2
             rows[j].append((tau, sag, stick))
             print(f'{JOINTS[j]:14} pose {pose}  tau={tau:+.3f} Nm  sag={sag:+.2f} deg  '

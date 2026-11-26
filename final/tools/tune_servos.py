@@ -1,9 +1,3 @@
-"""Step-response test for SO-101 servos: sag, rise time, overshoot vs P gain.
-
-Moves one joint at a time by a small step from its current pose. Goals are synced
-to the present position BEFORE torque is enabled, so nothing lurches on start.
-Usage: SO101_CONFIG=so101.local.json PYTHONPATH=. python3 tools/tune_servos.py
-"""
 import sys, time
 import numpy as np
 from so101_adapter import create_robot, JOINTS
@@ -20,7 +14,7 @@ rng = {n: (adapter.feedback_limits[i]) for i, n in enumerate(JOINTS)}
 
 
 def pos():
-    return bus.sync_read('Present_Position')  # degrees (normalised) per calibration
+    return bus.sync_read('Present_Position')
 
 
 def guard():
@@ -35,7 +29,7 @@ def guard():
 try:
     bus.disable_torque()
     raw = bus.sync_read('Present_Position', normalize=False)
-    bus.sync_write('Goal_Position', raw, normalize=False)      # goal := present
+    bus.sync_write('Goal_Position', raw, normalize=False)
     for m in bus.motors:
         bus.write('Operating_Mode', m, 0)
         bus.write('I_Coefficient', m, 0); bus.write('D_Coefficient', m, 32)
@@ -54,7 +48,6 @@ try:
         for p, ki in P_VALUES:
             guard()
             bus.write('P_Coefficient', name, p); bus.write('I_Coefficient', name, ki)
-            # settle at base
             bus.write('Goal_Position', name, base); time.sleep(.6)
             settled = bus.read('Present_Position', name)
             t0 = time.perf_counter(); trace = []

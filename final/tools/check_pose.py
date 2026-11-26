@@ -1,7 +1,3 @@
-"""Hold the arm at the sim's tracking-start pose and print where the MODEL says the
-gripper tip is. Measure the real tip with a ruler (relative to the shoulder_pan axis
-at table level of the base mount) to validate joint_mapping signs/offsets.
-Usage: SO101_CONFIG=so101.local.json PYTHONPATH=. python3 tools/check_pose.py [hold_seconds]"""
 import sys, time
 import numpy as np
 from so101_adapter import create_robot, JOINTS

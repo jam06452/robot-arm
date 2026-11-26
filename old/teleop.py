@@ -15,13 +15,12 @@ PREVIEW = Path(__file__).with_name("hand_preview.py")
 ARM_JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex")
 SITE = "gripperframe"
 WRIST_BODY = "wrist"
-# All control-space distances are centimetres; MuJoCo uses metres internally.
 WORKSPACE_MARGIN = 0.18
 ROBOT_MIN_HEIGHT_CM = 0.0
 ROBOT_MAX_HEIGHT_CM = 42.0
 ROBOT_HALF_WIDTH_CM = 25.0
-POSITION_GAIN = 2.0  # amplify sideways and vertical movement
-DEPTH_GAIN = 2.0  # robot cm per cm moved toward the camera
+POSITION_GAIN = 2.0
+DEPTH_GAIN = 2.0
 ROBOT_NEAR_CM = 10.0
 ROBOT_FAR_CM = 40.0
 MAX_TARGET_SPEED_CM_S = 30.0
@@ -29,17 +28,15 @@ WRIST_ROLL_GAIN = 1.0
 MAX_WRIST_ROLL_SPEED_RAD_S = 2.0
 HAND_PITCH_GAIN = 1.0
 MAX_GRIPPER_PITCH_RAD = 1.4
-PITCH_IK_WEIGHT_M = 0.10  # give requested tilt meaningful weight near reach limits
+PITCH_IK_WEIGHT_M = 0.10
 
 
 def gripper_pitch(data, site_id):
-    """World up/down angle of the gripper's forward axis."""
     forward = data.site_xmat[site_id].reshape(3, 3)[:, 0]
     return atan2(forward[2], hypot(forward[0], forward[1]))
 
 
 def map_hand_to_robot(position, previous_cm, origin, robot_origin_cm):
-    """Calibrate depth/sideways origin; map wrist height absolutely to the border."""
     x, y, depth = position
     span = 0.5 - WORKSPACE_MARGIN
     target = np.array(previous_cm, dtype=float)
@@ -59,14 +56,11 @@ def map_hand_to_robot(position, previous_cm, origin, robot_origin_cm):
 
 
 def solve_position_ik(model, sim_data, site_id, joints, target, pitch, roll, *, position_priority=False):
-    """Track pitch normally; relax it only when it costs position accuracy."""
     balanced = _solve_pose_ik(model, sim_data, site_id, joints, target, pitch, roll,
                               PITCH_IK_WEIGHT_M)
     error = lambda result: np.linalg.norm(result[1].site_xpos[site_id] - target)
     if not position_priority or error(balanced) <= .002:
         return balanced
-    # Find the position-first solution, then preserve as much tilt as possible
-    # within 2 mm of its position accuracy. These remain local IK solutions.
     candidates = [balanced]
     for weight in (.03, .01, .001):
         candidates.append(_solve_pose_ik(model, sim_data, site_id, joints,
@@ -77,7 +71,6 @@ def solve_position_ik(model, sim_data, site_id, joints, target, pitch, roll, *, 
 
 
 def _solve_pose_ik(model, sim_data, site_id, joints, target, pitch, roll, weight):
-    """Joint-limited weighted pose IK; retain the best feasible iterate."""
     work = mujoco.MjData(model)
     work.qpos[:] = sim_data.qpos
     work.qpos[model.joint("wrist_roll").qposadr[0]] = roll
@@ -99,7 +92,6 @@ def _solve_pose_ik(model, sim_data, site_id, joints, target, pitch, roll, weight
         mujoco.mj_jacSite(model, work, jacp, jacr, site_id)
         forward = work.site_xmat[site_id].reshape(3, 3)[:, 0]
         horizontal = max(np.hypot(forward[0], forward[1]), 1e-8)
-        # d(asin(forward.z))/dq, using df/dq = angular_axis cross forward.
         pitch_jac = weight * (jacr[0, dofs] * forward[1]
                               - jacr[1, dofs] * forward[0]) / horizontal
         jac = np.vstack((jacp[:, dofs], pitch_jac))
@@ -118,7 +110,6 @@ def main():
     wrist_body_id = model.body(WRIST_BODY).id
     joints = [model.joint(name) for name in ARM_JOINTS]
     actuators = [model.actuator(name).id for name in ARM_JOINTS]
-    # Start inside the workspace so depth can move the gripper both ways.
     for name, angle in (("shoulder_lift", -0.7), ("elbow_flex", 0.5)):
         data.qpos[model.joint(name).qposadr[0]] = angle
         data.ctrl[model.actuator(name).id] = angle
@@ -178,7 +169,6 @@ def main():
         if position is not None:
             if neutral_hand is None:
                 neutral_hand = list(position)
-            # Acquire depth separately if the first palm view was edge-on.
             if neutral_hand[2] is None and position[2] is not None:
                 neutral_hand[2] = position[2]
             target = map_hand_to_robot(position, commanded_target, neutral_hand, home)
@@ -221,7 +211,6 @@ def main():
             for actuator, angle in zip(actuators, desired):
                 data.ctrl[actuator] = angle
 
-        # Four-finger curl controls jaw closure.
         closure = float(np.clip(closure, 0.0, 1.0))
         low, high = model.actuator_ctrlrange[gripper_id]
         target_gripper = high - closure * (high - low)
@@ -259,7 +248,6 @@ def main():
                         on_hand(position, closure, roll, pitch)
                 now = monotonic()
                 if paused:
-                    # Slew actuator targets back home instead of teleporting qpos.
                     max_step = 1.0 * min(now - last_step, 0.1)
                     data.ctrl[:] += np.clip(home_ctrl - data.ctrl, -max_step, max_step)
                 steps = min(20, max(1, round((now - last_step) / model.opt.timestep)))

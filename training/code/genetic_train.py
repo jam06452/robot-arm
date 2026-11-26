@@ -1,4 +1,3 @@
-"""Batched genetic refinement of a camera-driven policy, with a live training viewer."""
 import argparse
 import json
 import threading
@@ -18,7 +17,6 @@ GRIPS=(1,1,-.17,-.17,-.17,-.17,1,1,1)
 
 def timing(scales,model):
     durations=np.tile(np.array(DURATIONS,dtype=float),(len(scales),1))
-    # Keep initialization and final settling fixed; evolve actual motion/gripper time.
     durations[:,1:8]*=np.asarray(scales)[:,None]
     steps=np.maximum(1,np.rint(durations/model.opt.timestep).astype(int))
     return steps,np.cumsum(steps,axis=1)-1
@@ -81,7 +79,6 @@ class Evaluator:
             heights=states[np.arange(len(wp))[:,None],ends[:,[3,4]],1+self.qa+2]
             carried=(heights>.05).all(1)
             distance=np.linalg.norm(pos[:,:2]-poses[:,2:],axis=1)
-            # Conservative footprint bound includes any yaw of the 3 cm table.
             inside=(np.abs(pos[:,:2]-poses[:,2:])+.0213<=.04).all(1)
             success=carried & inside & (upright>.98) & (np.abs(pos[:,2])<.003) & (speed<.01) & (distance<.02)
             finite=np.isfinite(final).all(1)
@@ -110,7 +107,6 @@ def train(args,shared,stop):
         yaws=bank['table_yaw']
         if len(truth)<64:raise ValueError('Bank needs at least 64 independent scenes')
         predictions=np.array([predict(x) for x in seen])
-        # Disjoint scene splits. The test split never participates in selection.
         split=int(.67*len(truth)); val_end=int(.84*len(truth))
         validation=np.arange(split,val_end);test=np.arange(val_end,len(truth))
         rng=np.random.default_rng(args.seed)
@@ -200,7 +196,6 @@ def view(args,shared,stop):
     rows=(args.tiles+columns-1)//columns
     offsets=[np.array([(i%columns)*.65,-(i//columns)*.60,0.]) for i in range(args.tiles)]
     with mujoco.Renderer(c.model,256,256) as renderer, viewer.launch_passive(c.model,c.data,key_callback=keypress) as window:
-        # Render individual scenes into the viewer's shared geometry buffer.
         window.opt.geomgroup[:]=0;window.opt.sitegroup[:]=0
         window.cam.azimuth=90;window.cam.elevation=-65;window.cam.distance=max(columns,rows)*.85
         window.cam.lookat[:]=[.2+(columns-1)*.325,-(rows-1)*.30,.03]

@@ -1,4 +1,3 @@
-"""MuJoCo implementation of the robot adapter; owns simulation and IK."""
 from math import atan2, hypot
 import numpy as np
 import mujoco
@@ -6,9 +5,8 @@ import mujoco
 from so101_kinematics import gripper_pitch, solve_position_ik
 
 class MujocoSO101Adapter:
-    """SO-101 simulator backend; simulation details stay behind adapter API."""
-    height_gain = 4.0  # 1 cm of vertical hand movement requests 4 cm in simulation.
-    wrist_roll_direction = -1.0  # Match the mirrored camera's perceived hand twist.
+    height_gain = 4.0
+    wrist_roll_direction = -1.0
     def __init__(self, scene, viewer=True):
         self.show_viewer = viewer
         self.scene = str(scene)

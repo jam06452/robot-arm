@@ -84,5 +84,13 @@
   },
   "motion_limits": true,
   "gripper_min_pct": 0,
+  "job_grip_squeeze_pct": 25,
+  "job_limit_fraction": 0.8,
+  "job_track_tolerance_deg": 1.0,
+  "job_track_hard_deg": 2.5,
+  "job_stall_s": 3.0,
+  "job_lookahead_ms": 80,
+  "job_sag_correction_per_s": 3.0,
+  "job_sag_limit_deg": 10,
   "tilt_in_ik": 1.0
 }

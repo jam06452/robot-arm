@@ -1,9 +1,3 @@
-"""Session recorder: one JSON object per line, all stamped with time.monotonic().
-
-Kinds: start, config, hand (camera row + raw landmarks), cmd (command sent to the robot),
-robot (measured joints/targets/voltage), error, end. Replay and analysis live in
-session_replay.py and tools/analyze_session.py.
-"""
 import json
 import time
 from pathlib import Path

@@ -1,4 +1,3 @@
-"""Temporal landmark filtering shared by the preview and robot controller."""
 from collections import deque
 from copy import copy
 from math import pi
@@ -7,18 +6,8 @@ import numpy as np
 
 
 class LandmarkFilter:
-    """Three-frame spike rejection followed by speed-adaptive low-pass filtering.
-
-    Separate normalized/image and metric/world states avoid mixing units.
-    Missing detections are never filled with stale landmarks.
-    """
 
     def __init__(self, min_cutoff=1.0, beta=(30., 40.), median=3):
-        # min_cutoff (Hz) sets the smoothing at rest; beta raises the cutoff with landmark speed
-        # (image units, world units). median is the spike-rejection window in frames: keep 3,
-        # with 1 a single bad detector frame becomes a ~30 degree tilt jump. The defaults were
-        # tuned on a synthetic 60 degree/0.3 s tilt with realistic noise: 90% rise 400 ms
-        # (was 500), rest jitter 0.08 deg, glitch response 0.2 deg.
         self.min_cutoff, self.beta, self.median = min_cutoff, beta, median
         self.reset()
 
@@ -52,7 +41,6 @@ class LandmarkFilter:
             dt = timestamp - self.timestamp
             alpha_d = 1 / (1 + 1 / (2 * pi * dt))
             self.velocity += alpha_d * ((sample - self.previous) / dt - self.velocity)
-            # World coordinates are metres; use a larger beta for similar response.
             beta = np.array(self.beta, float)[:, None, None]
             cutoff = self.min_cutoff + beta * np.linalg.norm(self.velocity, axis=-1, keepdims=True)
             alpha = 1 / (1 + 1 / (2 * pi * cutoff * dt))

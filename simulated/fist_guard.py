@@ -1,10 +1,3 @@
-"""Keep fist (grip) gestures from moving the arm.
-
-Making a fist deforms the palm/knuckle landmarks that position, pitch and roll are
-computed from. While the fist is closing or opening, hold the pose from just before
-the gesture began; when closure settles, re-anchor so the arm doesn't jump but still
-follows later movement (the hand can carry an object while gripping).
-"""
 from collections import deque
 
 import numpy as np
@@ -14,11 +7,10 @@ class FistGuard:
     def __init__(self, settle_s=.35, lookback_s=.3, closure_change=.12, window_s=.15,
                  guarded=(True, False, True)):
         self.settle_s, self.lookback_s = settle_s, lookback_s
-        # (position, pitch, roll): tilt is deliberate input, never held or re-anchored.
         self.guarded = guarded
         self.closure_change, self.window_s = closure_change, window_s
         self.closures = deque()
-        self.history = deque()       # (t, corrected channels)
+        self.history = deque()
         self.frozen = False
         self.hold = None
         self.offset = [None, None, None]
@@ -30,7 +22,6 @@ class FistGuard:
         return None if v is None else np.asarray(v, float)
 
     def update(self, t, closure, channels):
-        """channels = (displacement, pitch, roll), each possibly None. Returns the same."""
         if t == self.last_t:
             return self.last_out
         raw = [self._arr(v) for v in channels]

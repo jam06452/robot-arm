@@ -18,11 +18,6 @@ from session_log import NullLog, SessionLog
 
 
 def fist_closed_fraction(world_hand):
-    """Mean 3D PIP bend of the four fingers: straight=0, fist=1.
-
-    Thumb position does not affect closure. Angles are independent of hand
-    size, camera distance and palm orientation.
-    """
     curls = []
     for mcp, pip, dip in ((5, 6, 7), (9, 10, 11), (13, 14, 15), (17, 18, 19)):
         a, b, c = world_hand[mcp], world_hand[pip], world_hand[dip]
@@ -37,7 +32,6 @@ def fist_closed_fraction(world_hand):
 
 
 def palm_roll_rad(world_hand):
-    """Twist around the palm's length, removing hand lean and pitch."""
     points = np.array([(p.x, p.y, p.z) for p in world_hand])
     longitudinal = points[[5, 9, 13, 17]].mean(axis=0) - points[0]
     length = np.linalg.norm(longitudinal)
@@ -48,11 +42,10 @@ def palm_roll_rad(world_hand):
     across -= longitudinal * np.dot(across, longitudinal)
     if np.linalg.norm(across) < .025:
         return None
-    # Project camera-right onto the plane normal to the palm's long axis.
     reference = np.array([1., 0., 0.]) - longitudinal * longitudinal[0]
     norm = np.linalg.norm(reference)
     if norm < .2:
-        return None  # sideways palm: twist reference becomes ambiguous
+        return None
     reference /= norm
     depth_axis = np.cross(longitudinal, reference)
     return float(np.arctan2(np.dot(across, depth_axis), np.dot(across, reference)))
@@ -63,7 +56,6 @@ SMOOTHING_SECONDS = 0.12
 
 
 def palm_position_cm(hand, world_hand, width, height):
-    """Return approximate camera-space (x, y, z), or None without depth."""
     depth = camera_feed.estimate_distance_cm(hand, world_hand, width, height)
     if depth is None:
         return None
@@ -110,7 +102,6 @@ class HandTracker3D:
 
 
 class HandGraph:
-    """Orthographic 3D graph; only this synthetic canvas is displayed."""
 
     def __init__(self, tracker):
         self.tracker = tracker
@@ -145,8 +136,6 @@ class HandGraph:
 
         s = self.span
         height_color = (120, 230, 140)
-        # A separate screen-space ruler makes height readable independently
-        # of the perspective-induced vertical movement of X and Z.
         cv2.rectangle(canvas, (790, 125), (950, 655), (38, 35, 30), -1)
         text("Y / HEIGHT", (803, 155), height_color, 0.55)
         cv2.line(canvas, (825, 180), (825, 640), height_color, 2)
@@ -169,7 +158,6 @@ class HandGraph:
         if position is not None:
             x, y, z = position
             ground = (x, 0, z)
-            # Connect the palm to its footprint on the X/Z plane.
             line(ground, position, height_color, 3)
             cv2.circle(canvas, project(ground), 9, height_color, 2)
             px, py = project(position)
@@ -180,8 +168,6 @@ class HandGraph:
             self.trail.append(position)
             for a, b in zip(self.trail, list(self.trail)[1:]):
                 line(a, b, (140, 110, 60), 2)
-            # World landmarks supply hand shape, while estimated camera depth
-            # supplies translation. Center shape on the same palm reference.
             world = result.hand_world_landmarks[0]
             center = np.mean([(world[i].x, world[i].y, world[i].z)
                               for i in PALM], axis=0)
@@ -207,7 +193,7 @@ class HandGraph:
 
 def load_recording(path):
     with open(path) as source:
-        next(source)  # JSONL header
+        next(source)
         rows = [json.loads(line) for line in source]
     return [(row["t"], row["displacement_cm"]) for row in rows]
 
@@ -225,11 +211,11 @@ class Playback:
         timestamp, xyz = self.samples[self.index]
         return xyz, timestamp
 
-FIST_FULL_CLOSE = 0.75  # tolerate under-estimated finger curl
+FIST_FULL_CLOSE = 0.75
 FIST_FULL_OPEN = 0.10
 GRIPPER_TRAVEL_SECONDS = 0.25
-POSITION_GAIN = 2.0
-MAX_SPEED_CM_S = 30.0
+POSITION_GAIN = 1.2
+MAX_SPEED_CM_S = 20.0
 STALE_SECONDS = 0.3
 LOW_CM = np.array([10.0, -25.0, 0.0])
 HIGH_CM = np.array([40.0, 25.0, 42.0])
@@ -249,10 +235,6 @@ def advance_gripper(current, target, low, high, dt):
 
 
 def map_displacement(displacement, home, height_gain=POSITION_GAIN):
-    """Hand (right, up, away) -> robot (extension, sideways, height).
-
-    height_gain is a number, or (down, up) gains so hand-up and hand-down can use different
-    scales (the reachable height range is rarely symmetric about the home pose)."""
     x, y, z = displacement
     gain = height_gain if np.isscalar(height_gain) else height_gain[1 if y >= 0 else 0]
     return np.clip(np.asarray(home) + np.array([-z * POSITION_GAIN, -x * POSITION_GAIN, y * gain]),
@@ -269,7 +251,6 @@ def advance_target(current, desired, dt):
 
 
 class PalmTilt:
-    """Palm elevation relative to neutral, independent of screen-space lean."""
 
     def __init__(self):
         self.neutral = None
@@ -292,9 +273,6 @@ class PalmTilt:
             return None
         planar = direction[:2]
         planar_length = np.linalg.norm(planar)
-        # Near the camera axis the projected heading is mostly noise. Keep
-        # the last reliable heading there, retaining its SIGN when crossing
-        # the camera axis instead of folding pitch back at +/- 90 degrees.
         if self.image_axis is None:
             self.image_axis = (planar / planar_length if planar_length > .5 * length
                                else np.array([0., -1.]))
@@ -312,9 +290,8 @@ class PalmTilt:
         if self.filtered is None:
             self.filtered = relative
         else:
-            # Quiet near rest; reduce lag as the intentional movement grows.
             error = relative - self.filtered
-            tau = .12 - .08 * min(1.0, abs(error) / radians(20))
+            tau = .20 - .12 * min(1.0, abs(error) / radians(20))
             alpha = 1 - np.exp(-min(dt, .1) / tau)
             self.filtered += alpha * error
         self.last_time = timestamp
@@ -322,13 +299,7 @@ class PalmTilt:
 
 
 class ImageTilt:
-    """Elevation of the palm's long axis above the horizon in the IMAGE plane.
-
-    Fingers up = +90 deg, fingers sideways (either way) = 0, fingers down = -90. Uses the 2D
-    landmarks, which the camera measures far better than the world-landmark depth axis.
-    Reported relative to a neutral pose (first frame or the r key), smoothed like PalmTilt.
-    """
-    MIN_LENGTH = .04          # of image height: shorter means the palm points at the camera
+    MIN_LENGTH = .04
 
     def __init__(self):
         self.neutral = self.filtered = self.last_time = None
@@ -344,7 +315,7 @@ class ImageTilt:
         if not np.isfinite([mx, my]).all() or hypot(mx, my) < self.MIN_LENGTH * height:
             self.tracking_lost()
             return None
-        elevation = float(np.arctan2(-my, abs(mx)))        # image y points down
+        elevation = float(np.arctan2(-my, abs(mx)))
         if self.neutral is None:
             self.neutral = elevation
         relative = float(np.clip(elevation - self.neutral, -1.4, 1.4))
@@ -353,14 +324,13 @@ class ImageTilt:
             self.filtered = relative
         else:
             error = relative - self.filtered
-            tau = .12 - .08 * min(1.0, abs(error) / radians(20))
+            tau = .20 - .12 * min(1.0, abs(error) / radians(20))
             self.filtered += (1 - np.exp(-min(dt, .1) / tau)) * error
         self.last_time = timestamp
         return self.filtered
 
 
 class PalmRoll:
-    """Calibrated wrist twist; unwrap before smoothing across +/- pi."""
 
     def __init__(self):
         self.neutral = self.previous = self.filtered = self.last_time = None
@@ -369,7 +339,6 @@ class PalmRoll:
     def tracking_lost(self):
         self.last_time = None
         self.previous = None
-        # Preserve the last command; motion while invisible is unknowable.
         if self.filtered is not None:
             self.unwrapped = self.filtered
 
@@ -390,7 +359,7 @@ class PalmRoll:
         if self.filtered is None:
             self.filtered = self.unwrapped
         else:
-            self.filtered += (1 - np.exp(-min(dt, .1) / .10)) * (self.unwrapped - self.filtered)
+            self.filtered += (1 - np.exp(-min(dt, .1) / .18)) * (self.unwrapped - self.filtered)
         return self.filtered
 
 
@@ -415,7 +384,6 @@ def track():
         nonlocal tilt, twist
         graph.on_key(value)
         if value == ord("q"):
-            # Stop reusing the last hand target while the camera shuts down.
             print(json.dumps([None, 0, None, None, None]), flush=True)
         if value == ord("r"):
             tilt = ImageTilt()
@@ -478,8 +446,6 @@ def main(replay=None, robot: RobotAdapter = None, record=True, rows=None):
         pitch, roll = home_pitch, home_roll
         gripper = robot.gripper_position() if hasattr(robot, "gripper_position") else 1.0
         if rows is not None:
-            # Tests and tools can feed rows [displacement, timestamp, closure, pitch, roll]
-            # (timestamps on time.monotonic()) instead of running the camera process.
             def read_rows():
                 for row in rows:
                     log.write("hand", row=row[:5], raw=None)
@@ -517,13 +483,10 @@ def main(replay=None, robot: RobotAdapter = None, record=True, rows=None):
             displacement, timestamp, closure, hand_pitch, hand_roll = sample
             fresh = 0 <= now - timestamp <= STALE_SECONDS
             if fresh:
-                # Closing the hand deforms the landmarks that position/tilt/roll come from;
-                # hold the pre-fist pose while the fist forms so only the gripper responds.
                 displacement, hand_pitch, hand_roll = fist_guard.update(
                     timestamp, closure, (displacement, hand_pitch, hand_roll))
                 if displacement is not None:
                     displacement = tuple(displacement)
-                # In a fist the landmark geometry is invalid, so hold the pre-fist tilt.
                 hand_pitch = tilt_gate.update(timestamp, closure, hand_pitch)
             if fresh and any(v is not None for v in (displacement, closure, hand_pitch, hand_roll)):
                 ramp_dt = None if getattr(robot, 'direct_targets', False) else dt
@@ -546,14 +509,12 @@ def main(replay=None, robot: RobotAdapter = None, record=True, rows=None):
                     log.write("cmd", ts=timestamp, pos=commanded / 100, pitch=pitch, roll=roll,
                               grip=gripper, hand_pitch=hand_pitch, rel_pitch=relative_pitch,
                               closure=closure, guard_frozen=fist_guard.frozen)
-            # No new commands on tracking loss; backend holds targets/watchdog stops hardware.
             robot.update(dt)
             if now - last_telemetry >= .05 and hasattr(robot, "telemetry"):
                 last_telemetry = now
                 log.write("robot", **robot.telemetry())
             last_step = now
             sleep(.01)
-        # The live tracker exits successfully when q closes its window.
         if camera is not None and camera.poll() == 0 and robot.running():
             return_home = getattr(robot, "return_to_saved_home", None)
             if return_home is not None:

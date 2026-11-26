@@ -1,4 +1,3 @@
-"""Versioned JSON-lines recordings of processed hand coordinates (no video)."""
 import json
 import math
 

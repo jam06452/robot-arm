@@ -1,9 +1,3 @@
-"""Check everything that has gone wrong before the arm moves.  Read-only: never enables torque.
-
-  SO101_CONFIG=final/so101.local.json PYTHONPATH=final python3 final/preflight.py [--camera] [--no-hardware]
-
-Prints PASS / WARN / FAIL per check and exits 1 on any FAIL.
-"""
 import json
 import os
 import sys
@@ -13,17 +7,15 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 JOINTS = ('shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll')
-SERVO_UNDERVOLT_V = 4.0       # STS3215 Min_Voltage_Limit register (verified on the arm: 40 = 4.0 V)
+SERVO_UNDERVOLT_V = 4.0
 
 
 def check_config(config, base=HERE):
-    """Static checks on the config and files. Returns a list of (level, message)."""
     out = []
     def add(level, text): out.append((level, text))
 
     port = config.get('port', '')
     add('PASS' if port and os.path.exists(port) else 'FAIL', f'serial port {port or "(not set)"} present')
-    # calibration
     cal = None
     if config.get('calibration_dir'):
         path = Path(config['calibration_dir']) / (config.get('id', '') + '.json')
@@ -38,7 +30,6 @@ def check_config(config, base=HERE):
             e = cal.get(name)
             if not e or not 0 <= e['range_min'] < e['range_max'] <= 4095:
                 add('FAIL', f'calibration range for {name} invalid')
-    # home pose
     home = config.get('home_joint_deg')
     if home is None:
         add('WARN', 'no home_joint_deg saved (run so101_adapter.py --save-home)')
@@ -51,7 +42,6 @@ def check_config(config, base=HERE):
                 e = cal[name]; half = (e['range_max'] - e['range_min']) * 180 / 4095
                 if abs(home[name]) > half:
                     add('FAIL', f'home {name} {home[name]:.0f} deg outside the calibrated range +/-{half:.0f}')
-    # adapter construction validates leads, limits, tilt mode etc.
     try:
         import so101_adapter
         adapter = so101_adapter.SO101Adapter(config)
@@ -74,7 +64,6 @@ def check_config(config, base=HERE):
     for name, gains in config.get('servo_gains', {}).items():
         if name in JOINTS[:3] and gains.get('p', 0) > 48:
             add('WARN', f'{name} P={gains["p"]} is stiff for a structural joint')
-    # files
     add('PASS' if (HERE / 'hand_landmarker.task').exists() else 'FAIL', 'hand_landmarker.task present')
     rec = HERE / 'recordings'
     try:
@@ -86,7 +75,6 @@ def check_config(config, base=HERE):
 
 
 def check_hardware(config):
-    """Read-only servo checks."""
     import so101_adapter
     out = []
     def add(level, text): out.append((level, text))

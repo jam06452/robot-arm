@@ -1,11 +1,3 @@
-"""Read-only live joint readout to verify joint_mapping by moving the arm BY HAND.
-Torque is not touched (leave the arm unpowered/limp). Usage:
-  SO101_CONFIG=so101.local.json PYTHONPATH=. python3 tools/watch_joints.py
-Move one joint at a time. Check the model agrees with reality:
-  wrist_flex : tilt the gripper tip UP    -> 'gripper pitch' should INCREASE
-  shoulder_lift: raise the arm            -> 'tip height' should INCREASE
-  elbow_flex : straighten the forearm out -> 'tip forward' should INCREASE
-If one goes the wrong way, flip that joint's "sign" in joint_mapping (or tell me)."""
 import time
 import numpy as np
 import mujoco

@@ -1,5 +1,3 @@
-"""Summarize a recorded session (default: the newest in recordings/).
-Usage: PYTHONPATH=. python3 tools/analyze_session.py [recording.jsonl]"""
 import sys
 from pathlib import Path
 from session_log import load

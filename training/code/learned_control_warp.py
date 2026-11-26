@@ -1,8 +1,3 @@
-"""Batched CUDA physics, ray-traced RGB and PPO. See ../MUJOCO_WARP.md.
-
-Requires the pinned MuJoCo Warp source in requirements-warp.txt on NVIDIA Linux.
-No CPU simulation/render workers. Existing OpenGL checkpoints are not resumed.
-"""
 import argparse
 import os
 from pathlib import Path
@@ -20,7 +15,6 @@ ACTIONS, PROPRIO, PRIV = 6, 18, 22
 
 
 def hull_vertices(model, mesh):
-    """Vertices of the mesh's convex hull (same xy extremes as the full mesh, far fewer points)."""
     first, count = int(model.mesh_vertadr[mesh]), int(model.mesh_vertnum[mesh])
     vertices = model.mesh_vert[first:first + count].copy()
     try:
@@ -33,7 +27,6 @@ def hull_vertices(model, mesh):
         if n < 4 or ids.min() < 0 or ids.max() >= count:
             return vertices
         hull = vertices[ids]
-        # Sanity check: the hull must have the same bounding box as the full vertex set.
         if np.allclose(hull.min(0), vertices.min(0)) and np.allclose(hull.max(0), vertices.max(0)):
             return hull
     except Exception:
@@ -55,7 +48,7 @@ class Policy(nn.Module):
                                     nn.Conv2d(32, 32, 3, 2), nn.ReLU(), nn.Flatten())
         self.trunk = nn.Sequential(nn.Linear(32 * side * side + PROPRIO, 128), nn.Tanh())
         self.actor = nn.Linear(128, ACTIONS)
-        if privileged:  # asymmetric critic: image features + privileged simulator state
+        if privileged:
             self.critic = nn.Sequential(nn.Linear(128 + PRIV, 128), nn.Tanh(), nn.Linear(128, 1))
         else:
             self.critic = nn.Linear(128, 1)
@@ -64,7 +57,6 @@ class Policy(nn.Module):
         nn.init.zeros_(self.actor.bias)
 
     def forward(self, rgb, proprio, priv=None):
-        """rgb: uint8 [N, H, W, 3]; proprio: float32 [N, PROPRIO]; priv: float32 [N, PRIV] or None."""
         image = rgb.permute(0, 3, 1, 2).float().contiguous(memory_format=torch.channels_last) / 255
         features = self.trunk(torch.cat([self.vision(image), proprio], dim=-1))
         dist = Normal(self.actor(features), self.log_std.clamp(-5, 1).exp())
@@ -75,7 +67,6 @@ class Policy(nn.Module):
 
 
 def rotation(q):
-    """MuJoCo/Warp wxyz quaternions to rotation matrices, preserving batch axes."""
     w, x, y, z = q.unbind(-1)
     return torch.stack((w*w+x*x-y*y-z*z, 2*(x*y-w*z), 2*(x*z+w*y),
                         2*(x*y+w*z), w*w-x*x+y*y-z*z, 2*(y*z-w*x),
@@ -83,11 +74,9 @@ def rotation(q):
 
 
 def world_rotation(data, tensor, index, *, geom=False):
-    """Read old matrix or newer quaternion Warp layouts without copying to CPU."""
     prefix = 'geom_' if geom else ''
     matrix = getattr(data, prefix + 'xmat', None)
     if matrix is not None:
-        # Releases expose either [world, entity, 9] or [world, entity, 3, 3].
         return tensor(matrix)[:, index].reshape(-1, 3, 3)
     quaternion = getattr(data, prefix + 'xquat', None)
     if quaternion is not None:
@@ -119,7 +108,6 @@ def task_potential(obj, hand, target, lifted, grasp):
 
 def build_model():
     spec = mujoco.MjSpec.from_file(str(ROOT / 'assets/robot_table.xml'))
-    # The batch raycaster renders geoms, not sites. A mocap marker can vary per world.
     marker = spec.worldbody.add_body(name='warp_target', mocap=True, pos=[.22, .1, .0002])
     marker.add_geom(name='warp_target_visual', type=mujoco.mjtGeom.mjGEOM_BOX,
                     size=[.04, .04, .0002], rgba=[.1, .8, .3, 1], contype=0, conaffinity=0)
@@ -172,7 +160,6 @@ class Worlds:
         self.render_graph = None
         self.reset(torch.ones(self.n, device='cuda', dtype=torch.bool))
         print('Compiling Warp physics and rendering; first startup can take several minutes.', flush=True)
-        # Warm all kernels before capture; the warmup simulation is discarded.
         self.physics()
         self.render()
         if not args.no_graph:
@@ -210,7 +197,6 @@ class Worlds:
         return task_potential(obj, hand, self.target, self.lifted, grasp), grasp, touching
 
     def reset(self, mask):
-        # Only called at actual episode boundaries. Explicit shared stream orders Torch and Warp.
         self.mjw.reset_data(self.model, self.data, self.wp.from_torch(mask))
         count = int(mask.sum())
         start = torch.empty(count, 2, device='cuda')
@@ -275,7 +261,7 @@ class Worlds:
         before = self.tensor(self.data.time).clone()
         self.physics()
         if self.args.check_capacity:
-            self.check_capacity()  # Check before any terminal reset can clear overflow flags.
+            self.check_capacity()
         self.steps += 1
         obj = self.tensor(self.data.xpos)[:, self.obj]
         self.lifted |= obj[:, 2] > .05
@@ -305,8 +291,6 @@ class Worlds:
         return reward, done, stats
 
     def check_capacity(self):
-        # Solver convergence limits are warnings, not truncated contact buffers.
-        # Leave Warp's warnings enabled; never silence missing-contact errors.
         solver_limits = int(self.mjw.OverflowType.ITERATIONS | self.mjw.OverflowType.LS_ITERATIONS)
         flags = self.tensor(self.data.overflow)
         if (flags & ~solver_limits).any():
@@ -330,8 +314,6 @@ def run(args):
     torch.backends.cudnn.allow_tf32 = True
     torch.backends.cudnn.benchmark = True
     wp.init()
-    # Warp graph capture needs a Warp-owned stream, not an imported Torch stream.
-    # Keep both wrappers alive and run both frameworks on that same CUDA stream.
     stream = wp.Stream(device=f'cuda:{torch.cuda.current_device()}')
     torch_stream = wp.stream_to_torch(stream)
     torch_stream.wait_stream(torch.cuda.current_stream())
@@ -339,7 +321,6 @@ def run(args):
         with wp.ScopedStream(stream), torch.cuda.stream(torch_stream):
             execute(args, wp, mjw)
     finally:
-        # Finish outstanding work before releasing the owning Warp stream.
         torch_stream.synchronize()
 
 
@@ -350,7 +331,6 @@ def execute(args, wp, mjw):
         from huggingface_hub import HfApi, hf_hub_download
         hub = HfApi()
         if args.resume or args.mode == 'evaluate':
-            # Remote is authoritative, even when a stale local checkpoint exists.
             checkpoint_source = hf_hub_download(
                 repo_id=args.hf_repo, filename=args.hf_path, force_download=True)
         if args.mode == 'train':
@@ -364,8 +344,6 @@ def execute(args, wp, mjw):
         raise ValueError('This checkpoint uses a different camera setup. Start a new run without --resume.')
     if state and state['horizon'] != args.horizon:
         raise ValueError('Resume/evaluation must use the checkpoint horizon.')
-    # Rollouts live in VRAM, not the 32 GB host RAM. Leave ample room for simulation,
-    # raycaster acceleration structures, activations and optimizer workspace.
     rollout_bytes = args.steps * args.envs * (args.image_size**2*6 + (PROPRIO+PRIV+ACTIONS+3)*4 + 1)
     free, _ = torch.cuda.mem_get_info()
     if rollout_bytes > free * .5 and not args.allow_high_memory:
@@ -393,7 +371,7 @@ def execute(args, wp, mjw):
     if args.mode == 'evaluate':
         env.tolerance = .04
         totals = torch.zeros(5, device='cuda')
-        outcomes = torch.zeros(4, device='cuda', dtype=torch.long)  # success, timeout pre-lift, timeout post-lift, unstable
+        outcomes = torch.zeros(4, device='cuda', dtype=torch.long)
         recorded = min(args.envs, 16) if args.record_dir else 0
         frames = [[] for _ in range(recorded)]
         episode_ids = [0] * recorded
@@ -502,7 +480,6 @@ def execute(args, wp, mjw):
                             args={key: str(v) if isinstance(v, Path) else v for key, v in vars(args).items()}), temporary)
             temporary.replace(args.checkpoint)
             if hub is not None:
-                # Synchronous: never report a durable save before the commit completes.
                 try:
                     commit = hub.upload_file(
                         repo_id=args.hf_repo, path_or_fileobj=str(args.checkpoint),

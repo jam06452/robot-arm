@@ -1,4 +1,3 @@
-"""Run: python3 -m unittest discover -s training -p 'test_genetic_timing.py'."""
 import unittest
 import numpy as np
 from genetic_train import Controller, controls, timing, Evaluator
