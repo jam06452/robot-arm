@@ -1,12 +1,3 @@
-"""Connects the SO-101 to Relay: telemetry, hand targets and teach-mode recording.
-
-`python3 relay_controller.py` starts this (run_device) when it sits next to the arm code, so
-the browser is the only interface: take-over, recording and homing all come from Relay.
-
-Runs relay_controller.run() on its own thread. It never touches the servo bus: targets are
-queued for the main loop, and teach requests are handed to the adapter, which applies them in
-update(). Needs RELAY_URL, RELAY_ARM_ID and RELAY_TOKEN.
-"""
 import asyncio
 import logging
 import os
@@ -21,7 +12,6 @@ from robot_adapter import RobotCommand
 log = logging.getLogger("relay_bridge")
 HERE = Path(__file__).resolve().parent
 LOOP_PERIOD_S = 0.01
-# Teach-on first drives the arm to its start pose, which can take a while.
 TEACH_CONFIRM_TIMEOUT_S = 90.0
 
 
@@ -32,15 +22,14 @@ class RelayBridge:
         self.thread = None
 
     def start(self):
-        relay_controller.read_config()  # fail here, loudly, rather than silently in the thread
+        relay_controller.read_config()
         self.thread = Thread(target=lambda: asyncio.run(self._run()), daemon=True, name="relay")
         self.thread.start()
 
     def stop(self):
-        pass  # daemon thread; the process exiting closes the socket
+        pass
 
     def take_target(self):
-        """Newest queued target as a RobotCommand, or None."""
         latest = None
         while True:
             try:
@@ -57,7 +46,7 @@ class RelayBridge:
         state = dict(self.robot.joint_state()) if hasattr(self.robot, "joint_state") else {}
         playback = getattr(self.robot, "playback", None)
         if playback is not None:
-            state["playback"] = playback  # Relay's job runner follows this in telemetry
+            state["playback"] = playback
         if getattr(self.robot, "moving_home", False):
             state.update(status="busy", task_id="home")
         elif getattr(self.robot, "teaching", False):
@@ -80,8 +69,6 @@ class RelayBridge:
         log.info("holding: %s", reason)
 
     def _job_command(self, name, payload, command_id, failed):
-        """Accept a job for playback (the arm validates it first) or abort the current one.
-        Progress and the final result are reported through telemetry's "playback"."""
         if not hasattr(self.robot, "request_play"):
             return failed("jobs_not_supported_by_this_robot")
         if name == "abort":
@@ -126,12 +113,7 @@ class RelayBridge:
 
 
 def run_device(robot=None):
-    """Own the arm and serve Relay until interrupted: the whole on-device program.
-
-    Connects the arm (which drives it to its saved home and stops there), then loops on this thread, the only
-    one that touches the servo bus, applying Relay hand targets and teach-mode requests.
-    """
-    relay_controller.read_config()  # fail before moving the arm if Relay is not configured
+    relay_controller.read_config()
     if robot is None:
         local = HERE / "so101.local.json"
         if "SO101_CONFIG" not in os.environ and local.exists():
@@ -140,8 +122,6 @@ def run_device(robot=None):
         robot = create_robot()
 
     bridge = RelayBridge(robot)
-    # Under Relay the arm goes to its saved home and stays there; the camera-tracking pose that
-    # teleop_3d.py moves to afterwards is not wanted.
     if hasattr(robot, "tracking_start_pose"):
         robot.tracking_start_pose = False
     try:

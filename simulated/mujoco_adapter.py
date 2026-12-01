@@ -77,7 +77,6 @@ class MujocoSO101Adapter:
             self.viewer.close()
 
 
-
 def create_robot():
     from pathlib import Path
     return MujocoSO101Adapter(Path(__file__).with_name("robotstudio_so101") / "scene.xml")

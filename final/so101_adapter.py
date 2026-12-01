@@ -24,43 +24,28 @@ HOMING_ACCEL_DEG_S2 = np.array([150., 80., 80., 150., 200.])
 GRAVITY_FF_LIMIT_DEG = 8.0
 SOFT_VOLTAGE_MARGIN = 0.5
 ROLL_SEAM_MARGIN_DEG = 150.0
-# Hold detection for replayed grips (percent of the gripper's own 0-100 scale, milliseconds).
-HOLD_TOLERANCE_PCT = 3.0      # the gripper counts as still while it stays inside this band
-HOLD_MIN_STILL_MS = 300       # ...for at least this long
-HOLD_RAMP_MS = 250            # squeeze builds up over this long once the hold is established
-HOLD_LOOKBACK_MS = 4000       # it must have been this much more open shortly before
-HOLD_CLOSED_BY_PCT = 6.0      # ...by at least this much (it closed down onto something)
-# Replay accuracy
-SAG_WINDOW_DEG = 8.0    # errors up to this are treated as correctable (sag, friction); bigger
-                        # ones are not (a blocked or shoved arm) and are never integrated
-LEAD_ADAPT_PER_S = 4.0  # how fast the lookahead learns the servos' real lag
+HOLD_TOLERANCE_PCT = 3.0
+HOLD_MIN_STILL_MS = 300
+HOLD_RAMP_MS = 250
+HOLD_LOOKBACK_MS = 4000
+HOLD_CLOSED_BY_PCT = 6.0
+SAG_WINDOW_DEG = 8.0
+LEAD_ADAPT_PER_S = 4.0
 LEAD_MAX_MS = 250.0
-LEAD_MIN_SPEED_DEG_MS = 0.02   # (20 deg/s) lag is only judged while the path is really moving
+LEAD_MIN_SPEED_DEG_MS = 0.02
 TANGENT_PROBE_MS = 30.0
-STALL_BELOW_RATE = 0.1  # progress slower than this fraction of real time counts as stalled
-SETTLE_MAX_S = 2.0      # how long a job may wait at its last pose for the arm to arrive
-STATS_WARMUP_S = 0.4    # tracking error is only measured after this (the arm starts up to
-                        # POSE_TOLERANCE_DEG off the first pose, which is not lag)
+STALL_BELOW_RATE = 0.1
+SETTLE_MAX_S = 2.0
+STATS_WARMUP_S = 0.4
 MAX_JOB_SAMPLES = 40_000
 MIN_JOB_SPEED, MAX_JOB_SPEED = 0.1, 2.0
 
 
 def plan_timing(samples, speed, v_limit, a_limit, grid_ms=10., window_steps=6, passes=12):
-    """Wall-clock times (ms, from 0) at which playback should reach each sample.
-
-    The recorded *path* is never changed; only how long each part takes. Where the recording asks
-    a joint for more speed (deg/s) or acceleration (deg/s^2) than `v_limit` / `a_limit` allow,
-    that stretch of the motion is slowed just enough to stay within them; the rest keeps its
-    recorded (speed-scaled) timing. Use inf for "no limit".
-
-    Velocity and acceleration are judged over a short window of wall-clock time (single servo
-    steps are far too noisy), and the plan is refined by measuring the *retimed* motion and
-    stretching again where it still exceeds a limit, until it does not.
-    """
     t = np.array([x['t_ms'] for x in samples], float) / 1000.
     t -= t[0]
     q = np.rad2deg([x['joints_rad'] for x in samples])
-    wall = t / speed * 1000.   # the timing asked for, before any hardware limit
+    wall = t / speed * 1000.
     if wall[-1] <= 0:
         return wall
     v_limit = np.asarray(v_limit, float)
@@ -80,7 +65,6 @@ def plan_timing(samples, speed, v_limit, a_limit, grid_ms=10., window_steps=6, p
         if over.max() <= 1.01:
             break
         stretch = np.maximum(over, 1.)
-        # the limit was measured over a window, so slow the whole window, not just its centre
         stretch = np.lib.stride_tricks.sliding_window_view(
             np.pad(stretch, 2 * w, mode='edge'), 4 * w + 1).max(axis=1)
         new_grid = np.concatenate([[0.], np.cumsum(step * stretch[:-1] * 1000.)])
@@ -90,8 +74,6 @@ def plan_timing(samples, speed, v_limit, a_limit, grid_ms=10., window_steps=6, p
 
 
 def sample_at(samples, times, hold, t):
-    """Recorded pose at time `t` (ms): (joints_rad ndarray, gripper 0..1 or None, hold weight).
-    Linear between samples; before the first / after the last it holds that sample."""
     if t <= times[0]:
         a = samples[0]
         return np.array(a['joints_rad'], float), a.get('gripper'), hold[0]
@@ -109,13 +91,6 @@ def sample_at(samples, times, hold, t):
 
 
 def hold_weights(samples):
-    """Per-sample 0..1 weight: how much to squeeze the gripper past its recorded position.
-
-    A hold is a stretch where the gripper stopped moving after closing down from a more open
-    position, e.g. jaws stopped by an object. Everything else (an empty gripper resting closed,
-    opening, being open, releasing) is 0 and replays exactly as recorded. This works from the
-    recording's own shape, so it does not depend on what the arm's open and closed readings are.
-    """
     values = [None if s.get('gripper') is None else s['gripper'] * 100 for s in samples]
     times = [s['t_ms'] for s in samples]
     weights = [0.] * len(samples)
@@ -151,22 +126,18 @@ class SO101Adapter:
         self.robot = transport
         self.clock = clock
         self.connected = False
-        # Teach mode (torque off, arm moved by hand). Requests arrive from another thread but
-        # are only applied in update(), so the serial bus is only ever used by the main loop.
         self.tracking_start_pose = True
         self.teaching = False
         self.moving_home = False
         self._home_after_teach = False
         self.teach_error = None
         self._requests = SimpleQueue()
-        # Recorded-motion playback (a "job"). `playback` is replaced, never mutated, so another
-        # thread can read it for telemetry; `_pl` is the live state machine, main loop only.
         self.playback = None
         self._pl = None
         self.measured = None
         self.grip = None
-        self.read_at = None  # clock() when the servos were last actually read
-        self._lead_prior = None  # the servo lag learned by the last job, the next one starts from it
+        self.read_at = None
+        self._lead_prior = None
         mapping = config['joint_mapping']
         self.sign = np.array([mapping[n]['sign'] for n in JOINTS], float)
         self.offset = np.array([mapping[n]['offset_deg'] for n in JOINTS], float)
@@ -214,19 +185,9 @@ class SO101Adapter:
             raise ValueError('Invalid gripper step or speed')
         if not 0 <= self.gripper_min <= 50:
             raise ValueError('gripper_min_pct must be between 0 and 50')
-        # A hand-guided recording stores where the object stopped the jaws, so replaying that exact
-        # position applies almost no force. Where the recording shows a hold (see hold_weights),
-        # playback commands the gripper this many percent *more closed*. Live hand tracking
-        # squeezes by commanding fully closed instead.
         self.job_grip_squeeze = float(config.get('job_grip_squeeze_pct', 25))
         if not 0 <= self.job_grip_squeeze <= 50:
             raise ValueError('job_grip_squeeze_pct must be between 0 and 50')
-        # Replay accuracy. Playback follows the recorded *path*: progress along it only advances
-        # while the arm is within `job_track_tolerance_deg` of where it should be, slows down as
-        # the error grows, stops at `job_track_hard_deg`, and fails the job if the arm cannot get
-        # back within tolerance for `job_stall_s`. The servos are P-controlled, so they trail a
-        # moving goal and sag under load: aiming `job_lookahead_ms` ahead cancels the lag and a
-        # bounded integral (`job_sag_*`) learns the sag. (0 disables lookahead and the integral.)
         self.job_track_tol = float(config.get('job_track_tolerance_deg', 1.0))
         self.job_track_hard = float(config.get('job_track_hard_deg', 2.5))
         self.job_stall_s = float(config.get('job_stall_s', 3.0))
@@ -475,8 +436,6 @@ class SO101Adapter:
                            self.config.get('home_gripper_pct'))
 
     def _go_to_start_pose(self):
-        """Saved home and, unless `tracking_start_pose` is off, the tracking start pose after it.
-        Relay turns the second step off: there the arm should simply go home."""
         self._set_tracking_limits(False)
         self._read()
         if 'home_joint_deg' in self.config:
@@ -488,7 +447,6 @@ class SO101Adapter:
         self._set_tracking_limits(True)
 
     def _return_to_start_pose(self):
-        """Blocking move back to the start pose (home), then forget any stale tracking state."""
         self.moving_home = True
         try:
             self._go_to_start_pose()
@@ -636,7 +594,7 @@ class SO101Adapter:
             raise RuntimeError('Robot is not connected')
         command.validate()
         if self.teaching or self._pl is not None:
-            return  # a person or a recorded job is moving the arm; don't fight either
+            return
         now = self.clock()
         if not 0 <= now - command.timestamp <= self.timeout:
             return
@@ -752,12 +710,10 @@ class SO101Adapter:
                 'clamp_cm': self.last_clamp_cm}
 
     def request_teach(self, enabled):
-        """Ask for teach mode on/off. Safe from any thread; applied by the next update()."""
         self.teach_error = None
         self._requests.put(('teach', bool(enabled)))
 
     def validate_trajectory(self, samples):
-        """Reject a recording before the arm moves at all. Raises ValueError."""
         if not isinstance(samples, list) or len(samples) < 2:
             raise ValueError('a job needs at least two samples')
         if len(samples) > MAX_JOB_SAMPLES:
@@ -787,7 +743,6 @@ class SO101Adapter:
             raise ValueError('job has no duration')
 
     def request_play(self, command_id, samples, speed=1.0):
-        """Queue a recorded job. Validates first (ValueError), moves nothing until update()."""
         if isinstance(speed, bool) or not isinstance(speed, (int, float)) \
                 or not MIN_JOB_SPEED <= speed <= MAX_JOB_SPEED:
             raise ValueError(f'speed must be between {MIN_JOB_SPEED} and {MAX_JOB_SPEED}')
@@ -798,19 +753,14 @@ class SO101Adapter:
         self._requests.put(('abort',))
 
     def request_home(self):
-        """Queue a return to the saved home (e.g. when a run finishes)."""
         self._requests.put(('home',))
 
     def joint_state(self):
-        """State for Relay: servo-frame joint angles (radians, in JOINTS order), gripper
-        0..1 and the tip position in metres. Empty until the first reading."""
         measured, grip = self.measured, self.grip
         if measured is None or grip is None:
             return {}
         return {'joints_rad': [float(v) for v in np.deg2rad(measured)],
                 'gripper': float(np.clip(grip / 100, 0., 1.)),
-                # when these angles were really read, so a recorder can time samples by the
-                # reading rather than by when it happened to ask
                 'read_at': self.read_at,
                 'position_m': [float(v) for v in self.data.site_xpos[self.site]]}
 
@@ -823,13 +773,10 @@ class SO101Adapter:
         if bus is None:
             raise RuntimeError('This robot has no servo bus to release')
         if enabled:
-            # Release torque at the current pose. Returning home is an explicit Home command.
             bus.disable_torque(num_retry=3)
             self.teaching = True
             print('Teach mode: torque off, move the arm by hand', flush=True)
             return
-        # Hold wherever the hand left the arm. Without this the servos would snap back to
-        # their previous goal the moment torque comes on.
         obs = self.robot.get_observation()
         names = (*JOINTS, 'gripper')
         bus.sync_write('Goal_Position', {n: float(obs[n + '.pos']) for n in names})
@@ -846,22 +793,17 @@ class SO101Adapter:
         try:
             self._read()
         except (ValueError, RuntimeError) as error:
-            # A hand-guided arm can briefly leave the hardware range or glitch a read; keep the
-            # last good sample instead of crashing the control loop.
             now = self.clock()
             if now - getattr(self, '_teach_warned', -10.) > 5.:
                 self._teach_warned = now
                 print(f'Teach mode: skipping a reading ({error})', flush=True)
 
-    # --- playback of recorded jobs ----------------------------------------------------
 
     def _set_playback(self, command_id, state, reason=None, elapsed_ms=0, duration_ms=0, **stats):
         self.playback = {'command_id': command_id, 'state': state, 'reason': reason,
                          'elapsed_ms': int(elapsed_ms), 'duration_ms': int(duration_ms), **stats}
 
     def _planned_times(self, samples, speed):
-        """Playback timing: the recorded timing, slowed wherever it asks for more speed or
-        acceleration than this arm is configured for (the same limits live teleop obeys)."""
         if not self.motion_limits:
             return np.array([x['t_ms'] - samples[0]['t_ms'] for x in samples], float) / speed
         fraction = self.job_limit_fraction
@@ -896,7 +838,6 @@ class SO101Adapter:
         self._pl = {'id': command_id, 'samples': samples, 'speed': speed, 'duration': duration,
                     'recorded_ms': recorded, 'planned_ratio': duration / max(recorded / speed, 1e-9),
                     'origin': 0., 't0': t0, 's': 0.,
-                    # playback runs on wall-clock ms; `orig` maps that back to recorded time
                     'times': [float(v) for v in wall],
                     'orig': np.array([x['t_ms'] - samples[0]['t_ms'] for x in samples], float),
                     'hold': hold_weights(samples),
@@ -912,17 +853,15 @@ class SO101Adapter:
 
     def _tracking_stats(self, pl, final_error=None):
         worst = int(np.argmax(pl['max_err']))
-        done_ms = float(np.interp(pl['s'], pl['times'], pl['orig']))   # recorded time covered
+        done_ms = float(np.interp(pl['s'], pl['times'], pl['orig']))
         elapsed_s = self.clock() - pl['t0']
         stats = {'max_error_deg': round(float(pl['max_err'][worst]), 2),
                  'worst_joint': JOINTS[worst],
                  'max_gripper_error_pct': round(pl['max_grip_err'], 2),
-                 # >1 means the job took longer than recorded (at this speed): slowed on purpose
-                 # where it exceeded the arm's limits (planned_ratio), or because the arm lagged
                  'time_ratio': round(elapsed_s / (done_ms / 1000 / pl['speed']), 2)
                  if done_ms > 200 else 1.0,
                  'planned_ratio': round(pl['planned_ratio'], 2),
-                 'lead_ms': round(float(pl['lead']), 1),   # the servos' lag, as learned during the job
+                 'lead_ms': round(float(pl['lead']), 1),
                  'loop_hz': round(pl['steps'] / max(elapsed_s, 1e-6), 1)}
         if self.lowest_voltage is not None:
             stats['volts_min'] = round(float(self.lowest_voltage), 1)
@@ -931,7 +870,6 @@ class SO101Adapter:
         return stats
 
     def _servo_snapshot(self, joint):
-        """What the servos report right now, to say *why* an arm will not follow."""
         bus = getattr(self.robot, 'bus', None)
         if bus is None:
             return ''
@@ -949,10 +887,10 @@ class SO101Adapter:
         if pl is None:
             return
         if state != 'finished':
-            self._hold_here()  # make the servo goal the present pose so it stops where it is
+            self._hold_here()
         stats = self._tracking_stats(pl, final_error)
         if state == 'finished' and self.job_lookahead_ms > 0 and pl['s'] > 500 and pl['steps'] > 50:
-            self._lead_prior = float(pl['lead'])   # the servos' lag does not change between jobs
+            self._lead_prior = float(pl['lead'])
         self._set_playback(pl['id'], state, reason,
                            pl['duration'] if state == 'finished' else self.playback['elapsed_ms'],
                            pl['duration'], **stats)
@@ -973,13 +911,9 @@ class SO101Adapter:
             print(f'WARNING: could not hold position: {error}', flush=True)
 
     def _playback_gripper(self, grip, hold):
-        """Gripper goal (percent) for a recorded value (0..1), squeezing while it holds something."""
         pct = grip * 100
         goal = max(pct - self.job_grip_squeeze * hold, self.gripper_min)
         if self.grip_floor is not None:
-            # The servo overloaded while holding something: don't ask for more than it can take.
-            # Released again once the recording opens clearly past it (on a small-range gripper
-            # the live tracker's 15 points would never be reached).
             if pct > self.grip_floor + HOLD_CLOSED_BY_PCT:
                 self.grip_floor = None
             else:
@@ -989,8 +923,6 @@ class SO101Adapter:
     def _gripper_tracking_error(self, grip, hold):
         if grip is None:
             return 0.
-        # Contact may stop closure between the squeeze goal and recorded aperture.
-        # Respect the overload floor; never demand extra force to advance the job.
         goal = self._playback_gripper(grip, hold)
         low, high = sorted((goal, grip * 100))
         return max(low - self.grip, self.grip - high, 0.)
@@ -998,27 +930,22 @@ class SO101Adapter:
     def _step_playback(self):
         pl = self._pl
         now = self.clock()
-        dt = float(np.clip(now - pl['last'], 1e-3, .1))  # a hiccup must not make time jump
+        dt = float(np.clip(now - pl['last'], 1e-3, .1))
         pl['last'] = now
         pl['steps'] += 1
         samples, times, hold = pl['samples'], pl['times'], pl['hold']
         end = times[-1]
 
-        # Where the arm should be on the recorded path, and how it differs from that. The
-        # difference has two parts that mean different things:
-        #   * across the path (cross-track): the arm is off the recorded path. This must stay small.
-        #   * along the path: behind schedule means the servos are lagging (slow down and let them
-        #     catch up); ahead of schedule is not a path error at all, just early.
         want_deg = np.rad2deg(sample_at(samples, times, hold, pl['s'])[0])
         probe = np.rad2deg(sample_at(samples, times, hold,
                                      min(pl['s'] + TANGENT_PROBE_MS, float(end)))[0])
-        tangent = (probe - want_deg) / TANGENT_PROBE_MS          # deg per ms along the path
+        tangent = (probe - want_deg) / TANGENT_PROBE_MS
         along = float(tangent @ tangent)
         error = want_deg - self.measured
         if along > 1e-12:
-            behind_ms = float(error @ tangent) / along             # >0: the arm is behind schedule
+            behind_ms = float(error @ tangent) / along
             across = error - behind_ms * tangent
-            lag = max(behind_ms, 0.) * np.abs(tangent)             # per-joint degrees behind
+            lag = max(behind_ms, 0.) * np.abs(tangent)
         else:
             behind_ms, across, lag = 0., error, np.zeros(len(JOINTS))
         track = np.maximum(np.abs(across), lag)
@@ -1026,44 +953,29 @@ class SO101Adapter:
         if now - pl['t0'] >= STATS_WARMUP_S:
             pl['max_err'] = np.maximum(pl['max_err'], track)
 
-        # Progress along the path is gated by that error: full speed inside the tolerance, slower
-        # as the arm falls behind or strays, stopped at the hard limit. The arm is never asked to
-        # be further along the path than it can follow, so the path it takes is the recorded one.
         _, recorded_grip, recorded_hold = sample_at(samples, times, hold, pl['s'])
-        # Compare to the recorded aperture, not the extra squeeze goal used during a hold.
         grip_error = self._gripper_tracking_error(recorded_grip, recorded_hold)
         pl['max_grip_err'] = max(pl['max_grip_err'], grip_error)
         span = self.job_track_hard - self.job_track_tol
         rate = float(np.clip((self.job_track_hard - worst_error) / span, 0., 1.))
-        # a sagging supply slows the whole motion, exactly as it softens live tracking
         rate = min(rate, float(self.load_scale), float(np.clip((5. - grip_error) / 3., 0., 1.)))
         pl['s'] = min(pl['s'] + dt * 1000 * rate, float(end))
 
         if rate < STALL_BELOW_RATE:
-            # Keep the path position fixed and continue commanding corrections until the arm
-            # catches up. A joint tracking stall is recoverable; only explicit aborts and
-            # hardware/connection faults should end the run.
             pl['stalled_for'] += dt
         else:
             pl['stalled_for'] = 0.
 
-        # Learn the servos' lag: aim further ahead while the arm trails the path, less when it is
-        # early. Only while the path is really moving, and only if lookahead is enabled.
         if self.job_lookahead_ms > 0 and np.sqrt(along) > LEAD_MIN_SPEED_DEG_MS:
             pl['lead'] = float(np.clip(pl['lead'] + LEAD_ADAPT_PER_S * behind_ms * dt,
                                        0., LEAD_MAX_MS))
 
-        # Learn the slowly changing offset (gravity, friction) the P-only servos leave behind. It
-        # integrates the cross-track error only (lag is along the path, not a sag), grows only
-        # while the error is small enough to be sag, and may always unwind: otherwise a bias that
-        # pushed the arm out of that window could never be taken back.
         if self.job_sag_rate > 0:
             unwinding = across * pl['bias'] < 0
             learn = (np.abs(across) < SAG_WINDOW_DEG) | unwinding
             pl['bias'] = np.clip(pl['bias'] + learn * self.job_sag_rate * across * dt,
                                  -self.job_sag_limit, self.job_sag_limit)
 
-        # Command a little ahead of the path position: the servos trail a moving goal by their lag.
         ahead = min(pl['s'] + pl['lead'], float(end))
         joints, _, _ = sample_at(samples, times, hold, ahead)
         _, grip, grip_hold = sample_at(samples, times, hold, pl['s'])
@@ -1084,8 +996,6 @@ class SO101Adapter:
 
         if pl['s'] < end:
             return
-        # The path is complete; stay on the last pose until the arm is really there so the next
-        # job or the trip home starts from where this one meant to end.
         if pl['settling_since'] is None:
             pl['settling_since'] = now
         gap = float(np.max(np.abs(np.rad2deg(sample_at(samples, times, hold, end)[0])
@@ -1094,7 +1004,6 @@ class SO101Adapter:
         grip_gap = self._gripper_tracking_error(final_grip, hold[-1])
         if gap <= self.job_track_tol and grip_gap <= 2.:
             self._finish_playback('finished', final_error=gap)
-        # If the final pose is still out of tolerance, keep holding and correcting it.
 
     def _handle_request(self, request):
         kind = request[0]

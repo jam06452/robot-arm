@@ -61,8 +61,6 @@ def _solve_pose_ik(model, sim_data, site_id, joints, target, pitch, roll, weight
     return work.qpos[qids].copy(), work
 
 
-
-
 def solve_point_ik(model, sim_data, site_id, joints, target, *, scratch=None, fixed=None, start=None):
     work = mujoco.MjData(model) if scratch is None else scratch
     work.qpos[:] = sim_data.qpos

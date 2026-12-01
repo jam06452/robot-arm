@@ -1,10 +1,3 @@
-"""Ping servos 1-6 once a second and print when any appear or drop out.
-
-Run it, then reseat cables / power-cycle the arm and watch which change brings
-the servos back. Read-only: it never moves or enables torque.
-
-    python3 final/tools/bus_watch.py [port]
-"""
 import json
 import sys
 import time
